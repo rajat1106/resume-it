@@ -1,0 +1,375 @@
+@import "tailwindcss";
+
+/*
+ * Retro handheld look: a dark console-blue page, cream menu windows with a double border,
+ * and a pixel office scene. Windows always use the light "paper" tokens so content stays readable.
+ */
+:root {
+  --page: #1b1f33;
+  --page-dot: #252a44;
+  --win: #fdfaf0;
+  --win-edge: #1d1a2f;
+  --win-trim: #5d7fa8;
+
+  --desk: #e3e8ef;
+  --panel: #f3efe2;
+  --paper: #ffffff;
+  --ink: #1d1a2f;
+  --muted: #5b5f75;
+  --line: #d3c9ad;
+  --accent: #4b55c9;
+  --accent-ink: #ffffff;
+  --good: #2f8f4e;
+  --warn: #b7791f;
+  --bad: #c2413b;
+}
+
+@theme inline {
+  --color-desk: var(--desk);
+  --color-panel: var(--panel);
+  --color-paper: var(--paper);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-display: var(--font-pixel-dialog);
+  --font-sans: var(--font-plex-sans);
+  --font-mono: var(--font-plex-mono);
+  --font-serif: var(--font-cv-serif);
+  --font-pixel: var(--font-pixel-title);
+  --font-dialog: var(--font-pixel-dialog);
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background-color: var(--page);
+  background-image: radial-gradient(var(--page-dot) 1px, transparent 1px);
+  background-size: 8px 8px;
+  color: var(--ink);
+  font-family: var(--font-plex-sans), system-ui, sans-serif;
+}
+
+/* ---------- Menu windows ---------- */
+.px-window {
+  background: var(--win);
+  color: var(--ink);
+  border: 3px solid var(--win-edge);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 2px var(--win),
+    inset 0 0 0 4px var(--win-trim),
+    0 4px 0 0 #0e1120;
+}
+
+.px-btn {
+  font-family: var(--font-pixel-title);
+  font-size: 0.65rem;
+  letter-spacing: 0.02em;
+  border: 3px solid var(--win-edge);
+  border-radius: 4px;
+  padding: 0.7rem 0.9rem;
+  box-shadow: 0 3px 0 0 var(--win-edge);
+  transition: transform 80ms;
+}
+.px-btn:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.px-btn:disabled {
+  opacity: 0.45;
+}
+
+.px-tab {
+  font-family: var(--font-pixel-title);
+  font-size: 0.62rem;
+  padding: 0.6rem 0.4rem 0.6rem 1.2rem;
+  position: relative;
+  color: var(--muted);
+}
+.px-tab[aria-selected="true"] {
+  color: var(--ink);
+}
+.px-tab[aria-selected="true"]::before {
+  content: "▶";
+  position: absolute;
+  left: 0.2rem;
+  animation: blink 1s steps(2) infinite;
+}
+
+/* ---------- Dialog box ---------- */
+.px-dialog {
+  background: var(--win);
+  color: var(--ink);
+  border: 3px solid var(--win-edge);
+  border-radius: 6px;
+  box-shadow:
+    inset 0 0 0 2px var(--win),
+    inset 0 0 0 4px var(--win-trim);
+  padding: 0.9rem 1.1rem;
+  min-height: 4.6rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+}
+.px-dialog-alert {
+  box-shadow:
+    inset 0 0 0 2px var(--win),
+    inset 0 0 0 4px var(--bad);
+}
+.px-dialog .caret {
+  margin-left: 0.4rem;
+  font-size: 0.7rem;
+  animation: blink 0.8s steps(2) infinite;
+}
+.font-dialog {
+  font-family: var(--font-pixel-dialog);
+}
+
+/* ---------- Office overlays ---------- */
+.office {
+  container-type: inline-size;
+  border: 4px solid var(--win-edge);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 6px 0 0 #0e1120;
+}
+.office .plate {
+  display: inline-block;
+  font-size: 1.6cqw;
+  line-height: 1;
+  color: #fdfaf0;
+  background: var(--win-edge);
+  padding: 0.35cqw 0.6cqw;
+  border-radius: 0.3cqw;
+}
+.office .plate-sub {
+  margin-top: 0.3cqw;
+  font-family: var(--font-pixel-dialog);
+  font-size: 2cqw;
+  line-height: 1.1;
+  color: var(--win-edge);
+  text-shadow: 0 0 2px #f6edcf;
+}
+.office .bubble {
+  font-family: var(--font-pixel-title);
+  font-size: 1.8cqw;
+  line-height: 1;
+  background: #fdfaf0;
+  color: var(--win-edge);
+  border: 0.3cqw solid var(--win-edge);
+  border-radius: 0.6cqw;
+  padding: 0.45cqw 0.7cqw;
+  white-space: nowrap;
+}
+.office .bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -0.9cqw;
+  transform: translateX(-50%);
+  border: 0.5cqw solid transparent;
+  border-top-color: var(--win-edge);
+}
+.office .bubble-alert {
+  background: #ffe1dc;
+  color: var(--bad);
+  animation: hop 0.6s ease-in-out infinite;
+}
+.office .bubble-q {
+  background: #fff4c2;
+  cursor: pointer;
+  animation: hop 0.8s ease-in-out infinite;
+}
+/* Thought bubble: a cloud with two little puffs trailing down to the buddy's head. */
+.office .thought {
+  z-index: 5;
+  transition: left 100ms linear, top 100ms linear;
+  max-width: 23cqw;
+  width: max-content;
+  font-family: var(--font-pixel-dialog);
+  font-size: 1.65cqw;
+  line-height: 1.15;
+  background: #ffffff;
+  color: var(--win-edge);
+  border: 0.35cqw solid var(--win-edge);
+  border-radius: 2.2cqw;
+  padding: 0.7cqw 1.1cqw;
+  box-shadow: 0 0.5cqw 0 rgba(29, 26, 47, 0.25);
+  margin-top: -2.4cqw;
+}
+.office .thought::before,
+.office .thought::after {
+  content: "";
+  position: absolute;
+  background: #ffffff;
+  border: 0.35cqw solid var(--win-edge);
+  border-radius: 50%;
+  left: 50%;
+}
+.office .thought::before {
+  width: 1.6cqw;
+  height: 1.6cqw;
+  bottom: -2cqw;
+  transform: translateX(-30%);
+}
+.office .thought::after {
+  width: 0.9cqw;
+  height: 0.9cqw;
+  bottom: -3.2cqw;
+  transform: translateX(10%);
+}
+.office .thought-text {
+  display: block;
+}
+.office .dots {
+  font-family: var(--font-pixel-title);
+  font-size: 1.2cqw;
+}
+.office .dots i {
+  font-style: normal;
+  animation: blink 1.2s steps(2) infinite;
+}
+.office .dots i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.office .dots i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes hop {
+  50% {
+    translate: 0 -0.5cqw;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- Archive warehouse ---------- */
+.warehouse {
+  position: relative;
+  border: 4px solid var(--win-edge);
+  border-radius: 8px;
+  padding: 3.2rem 1rem 1rem;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(0, 0, 0, 0.08) 46px 48px),
+    linear-gradient(#4a5a7a 0 70%, #3c4a66 70%);
+  box-shadow: 0 6px 0 0 #0e1120;
+  image-rendering: pixelated;
+}
+.warehouse-sign {
+  position: absolute;
+  top: 0.8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.7rem;
+  color: #f2d27a;
+  background: #2f3b52;
+  border: 3px solid var(--win-edge);
+  padding: 0.4rem 0.9rem;
+}
+.shelf {
+  margin-top: 0.6rem;
+}
+.shelf-row {
+  min-height: 7.2rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 0.35rem;
+  padding: 0 0.6rem;
+  overflow-x: auto;
+}
+.shelf-board {
+  height: 14px;
+  background: linear-gradient(#c98b55 0 4px, #a8703f 4px 11px, #6b4424 11px);
+  border: 3px solid var(--win-edge);
+  border-radius: 2px;
+}
+.binder {
+  --binder: #6b74e0;
+  position: relative;
+  flex: 0 0 auto;
+  width: 3.6rem;
+  height: 8rem;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.25) 0 4px, transparent 4px calc(100% - 5px), rgba(0, 0, 0, 0.25) calc(100% - 5px)),
+    var(--binder);
+  border: 3px solid var(--win-edge);
+  border-bottom-width: 0;
+  border-radius: 3px 3px 0 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.5rem 0.2rem 0.3rem;
+  cursor: pointer;
+  transition: transform 120ms steps(3);
+}
+.binder:hover,
+.binder:focus-visible {
+  transform: translateY(-6px);
+}
+.binder-out {
+  transform: translateY(-14px) rotate(-3deg);
+  outline: 3px dashed #f2d27a;
+  outline-offset: 2px;
+}
+.binder::after {
+  /* finger hole */
+  content: "";
+  position: absolute;
+  bottom: 0.55rem;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  background: #1d1a2f;
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
+.binder-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-family: var(--font-pixel-dialog);
+  font-size: 0.85rem;
+  line-height: 1;
+  background: #fffdf5;
+  color: var(--win-edge);
+  border: 2px solid var(--win-edge);
+  padding: 0.3rem 0.1rem;
+  max-height: 5.2rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.binder-sub {
+  display: none;
+}
+.binder-star {
+  position: absolute;
+  top: -0.9rem;
+  color: #f2d27a;
+  font-size: 0.9rem;
+  text-shadow: 0 0 2px #1d1a2f, 0 0 2px #1d1a2f;
+}
+.binder-score {
+  margin-top: 0.25rem;
+  font-family: var(--font-pixel-title);
+  font-size: 0.45rem;
+  color: #fffdf5;
+  text-shadow: 1px 1px 0 #1d1a2f;
+}

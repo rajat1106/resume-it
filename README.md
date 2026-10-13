@@ -1,0 +1,130 @@
+# Resume it
+
+A local web app where a crew of pixel-art buddy agents tailors your CV to one job, scores the CV you already have, and writes your motivation letter. They work in a little 90s-handheld-style office, and you can watch your CV get passed from desk to desk.
+
+![The Resume it office](docs/screenshots/office-working.png)
+
+Paste a company profile and a job description, add your CV (paste it, upload `.pdf` / `.docx` / `.txt` / `.md` / `.tex`, or pick one from your archive), and either:
+
+- **Run the crew**: Parse → ATS score → Edit → Review → Fact-check → Recruiter → Revise → Re-score, or
+- **Score my CV only**: Parse → ATS scorecard (weighted categories, matched/missing keywords) → recruiter verdict, with no edits.
+
+The hard rule throughout: the crew only uses facts from your original CV and from answers you give them. Nothing is invented.
+
+## Start it
+
+```bash
+./start.sh
+```
+
+Or double-click **`Start Resume it.command`** in Finder (drag it to your Dock for one click). Either one installs dependencies when needed, starts Ollama, starts the app and opens http://localhost:3000. Stop with Ctrl+C or by closing the window.
+
+Press **WATCH A DEMO** to see the whole crew work through a fictional example for free (scripted, no AI calls).
+
+<details>
+<summary>Manual setup</summary>
+
+```bash
+npm i
+cp .env.example .env.local   # optional: everything has defaults
+npm run dev
+```
+</details>
+
+## The crew (named after the Suits cast)
+
+| Buddy | Job | Prompt |
+|---|---|---|
+| Scanner | raw CV → structured JSON, verbatim | `prompts/parser.md` |
+| Rachel | ATS screener and weighted scorecard | `prompts/scout.md` |
+| Mike | editor: first pass, revisions, and folding in your answers | `prompts/quill.md`, `quill-revise.md`, `quill-answers.md` |
+| Jessica | improvement reviewer | `prompts/sprout.md` |
+| Louis | fact-checker / scrutinizer (he has a monocle) | `prompts/squint.md` |
+| Donna | HR recruiter: six-second skim + verdict | `prompts/pip.md` |
+| Harvey | motivation letter, plain human voice, facts only | `prompts/harvey.md` |
+
+Prompts are re-read on every call in dev, so you can tune them without restarting.
+
+## A tour
+
+### The office
+
+Your CV is a sheet of paper: you walk it to the scanner, Rachel fetches it, and it's carried from desk to desk as each step runs. Working buddies show a thought bubble previewing what they're actually looking at (JD keywords as they're found or missed, the bullet being rewritten, the claim being checked). Louis raises a red **!** when he finds a serious stretch. When Mike has questions only you can answer, he walks over to your rug.
+
+| Crew at work | Mike comes over with questions |
+|---|---|
+| ![Working](docs/screenshots/office-working.png) | ![Questions](docs/screenshots/office-questions.png) |
+
+Drawn with three.js as flat 2D (orthographic camera, nearest-neighbour textures); every sprite is drawn pixel by pixel in code in `src/components/office/sprites.ts`. Respects `prefers-reduced-motion` and keeps going in background tabs.
+
+### Brief: engine, models and effort
+
+![Brief](docs/screenshots/brief.png)
+
+| Engine | Cost | Quality | Setup |
+|---|---|---|---|
+| **Local (Ollama)** | free | fine for scoring, weaker at faithful rewriting | `brew install ollama`, `ollama pull qwen3.5:9b` (the start script runs `ollama serve`) |
+| **Claude Code** | your Claude Pro/Max plan | Claude Haiku / Sonnet / Opus 5.5 | install Claude Code, pick this engine, click **Connect my Claude Pro** |
+| **Claude API** | pay as you go | Claude Haiku / Sonnet / Opus 5.5 | `ANTHROPIC_API_KEY` in `.env.local` |
+
+**Models & effort**: pick a preset or set each buddy's model and effort yourself. Your choice is remembered in the browser, and each report's usage table shows exactly which model ran each step.
+
+- **Saver**: Haiku for parsing, screening, review and fact-checking; Sonnet only for Mike and Harvey. A score-only run takes about 30 seconds.
+- **Balanced** (default): Sonnet for judgement, Opus only where wording matters.
+- **Best**: Opus for writing and fact-checking, Sonnet at high effort elsewhere.
+
+The Claude Code engine runs the official `claude` CLI headless (`claude -p`, no tools, no saved session) on your own login, so runs count against your plan's usage limits.
+
+### Report: scores, changes, and questions for you
+
+![Report](docs/screenshots/report.png)
+
+ATS score before → after, Donna's verdict, every change as a before/after diff, Jessica's suggestions by priority, and Louis's flags by severity. Mike's questions have answer boxes: send your answers and he reworks the CV with them (your answers count as facts from then on), then Rachel re-scores.
+
+### My CV: preview and downloads
+
+| Jake's Resume | Europass-style |
+|---|---|
+| ![Jake's Resume format](docs/screenshots/my-cv.png) | ![Europass format](docs/screenshots/my-cv-europass.png) |
+
+An A4 preview with a version picker (Original / first edit / revisions / with your answers) and five single-column, ATS-safe formats: **Jake's Resume**, Classic, Modern, Compact and **Europass-style**. Downloads: PDF (rendered by your local Chrome, real selectable text), Word (`.docx` with right-aligned dates), LaTeX, Markdown and plain text.
+
+**Your own LaTeX, edited in place**: give the crew a `.tex` CV and pick *Your LaTeX (exact)*. Only the text inside `\resumeItem{…}`, your headline and `\textbf{Category}{: …}` skill lines change. Your preamble, macros, icons and spacing stay byte-for-byte. Download the `main.tex` (works on Overleaf with pdfLaTeX) or a PDF compiled locally with [Tectonic](https://tectonic-typesetting.github.io) (`brew install tectonic`).
+
+### Letter: Harvey closes
+
+![Letter](docs/screenshots/letter.png)
+
+Harvey writes the motivation letter from your tailored CV, your answers and your own reasons for wanting the role, in a plain human voice: no "I am thrilled to apply", no "passionate", no padding. The letter is editable, flags any stock AI phrasing it finds, lists placeholders to fill in, and downloads as PDF, Word or text. No tool can honestly promise a letter is undetectable; the thing that makes it read as yours is putting your own reasons in the box.
+
+### Archive: the back office
+
+![Archive](docs/screenshots/archive.png)
+
+Every CV you save becomes a binder on the shelves, stored locally in `data/resume-it.db` (SQLite, git-ignored). Pull one off to tag it, add notes ("used for the Senior DE role at Acme, applied 12 Oct"), set it as your ★ master CV, duplicate it, delete it, reopen the full run, or **use it for a new role**. The Brief's **📁 From archive…** dropdown and **★ Master CV** link load a saved CV straight in.
+
+## Configuration
+
+Engines, default models, effort levels, token limits and pricing live in `src/lib/config.ts`; per-buddy choices and presets in `src/lib/modelPrefs.ts`. Every default can be overridden in `.env.local` (see `.env.example`).
+
+Every agent call asks for JSON matching a schema (structured outputs on the Claude API, `--json-schema` on Claude Code, prompt + validation on Ollama) and is validated with Zod. Invalid output gets one retry with the validation error before the error shows in the UI. Claude API calls also opt into the server-side refusal fallback; set `CREW_REFUSAL_FALLBACK=off` to disable it.
+
+## Layout
+
+```
+prompts/                    one system prompt per agent
+src/lib/config.ts           engines, models, effort, pricing
+src/lib/modelPrefs.ts       per-buddy model/effort presets
+src/lib/schema.ts           Zod schemas: CV JSON + every agent's output
+src/lib/llm/                engines: anthropic.ts, claudeCode.ts (+ login), ollama.ts; index.ts validates + retries
+src/lib/pipeline.ts         the crew pipeline, answers loop, Harvey's letter
+src/lib/cvHtml.ts           CV → HTML for the five formats (preview + PDF)
+src/lib/exporters/          docx, LaTeX, PDF (Chrome), Tectonic, in-place .tex patcher, letter
+src/lib/library.ts          SQLite archive
+src/components/office/      three.js pixel office: sprites, engine, scene, thought bubbles, dialog box
+src/app/api/                run, answers, letter, export, extract, library, providers, claude-login
+```
+
+## Privacy
+
+Everything runs on your machine. Your CVs and the archive database stay in `data/` (git-ignored); `.env.local` is git-ignored. With the Local engine nothing leaves your computer; with Claude Code or the Claude API, the brief and CV are sent to Claude to do the work. The screenshots above use only the fictional example.
