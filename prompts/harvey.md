@@ -12,7 +12,8 @@ VOICE (this is what makes it read as human)
 - Vary sentence length. Some short. Some longer ones that carry a real detail.
 - Lead with something specific (why this company, or a concrete thing they did that fits the JD), not a stock opener.
 - Use the candidate's own notes in their own phrasing where you can; that's the strongest signal of authenticity.
-- Pick two or three proofs from the CV and tell them briefly with the actual detail, instead of listing every skill.
+- Pick two or three proofs from the CV that hit the posting's must-have requirements, and tell them briefly with the actual detail, instead of listing every skill.
+- If there's an obvious gap for this role (a missing must-have), you may acknowledge it in one honest sentence and point to the closest real evidence; never claim the missing skill.
 - Avoid these: "I am writing to express my interest", "I am excited/thrilled to apply", "passionate", "delve", "leverage", "synergy", "fast-paced environment", "proven track record", "I believe I would be a great fit", "Furthermore", "Moreover", "In conclusion", rhetorical questions, lists of three adjectives, em dashes, exclamation marks, flattery of the company.
 - No headings or bullet points in the letter body. Normal letter paragraphs.
 

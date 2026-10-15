@@ -34,13 +34,170 @@ function Scorecard({ ats }: { ats: ScoutResult }) {
   );
 }
 
-function Chips({ items, tone }: { items: string[]; tone: "good" | "bad" }) {
+const MATCH_STYLE = {
+  exact: "bg-good text-white",
+  equivalent: "bg-good/70 text-white",
+  related: "bg-warn text-white",
+  none: "bg-bad text-white",
+} as const;
+const WHERE_LABEL: Record<string, string> = {
+  current_role: "current role",
+  past_role: "past role",
+  summary: "summary",
+  projects: "projects",
+  skills: "skills list",
+  education: "education",
+  other: "elsewhere",
+};
+
+/** How the big ATS platforms would see this CV, plus the requirement-by-requirement evidence. */
+function AtsDetails({ ats }: { ats: ScoutResult }) {
+  if (!ats.platforms) {
+    // Reports saved before the ATS simulator existed
+    return (
+      <>
+        <p>{ats.summary}</p>
+        <Scorecard ats={ats} />
+      </>
+    );
+  }
+  const { workday, greenhouse, icims, literal } = ats.platforms;
+  const card = "rounded border-2 border-[#1d1a2f] bg-white p-2";
+  return (
+    <div className="space-y-4">
+      <p>{ats.summary}</p>
+
+      <div className="grid gap-2 sm:grid-cols-4">
+        <div className={card} title="Workday + HiredScore grades candidates A–D with Fit/Gap notes">
+          <p className="text-[11px] font-semibold uppercase text-muted">Workday-style grade</p>
+          <p className="font-pixel text-2xl">{workday.grade}</p>
+        </div>
+        <div className={card} title="Greenhouse Talent Matching sorts applicants into tiers">
+          <p className="text-[11px] font-semibold uppercase text-muted">Greenhouse-style tier</p>
+          <p className="font-dialog text-xl">{greenhouse.tier}</p>
+        </div>
+        <div className={card} title="iCIMS dispositions candidates who fail a mandatory requirement before AI ranking">
+          <p className="text-[11px] font-semibold uppercase text-muted">iCIMS-style screen</p>
+          <p className={`font-dialog text-xl ${icims.qualified ? "text-good" : "text-bad"}`}>{icims.qualified ? "Qualified" : "Unqualified bin"}</p>
+        </div>
+        <div className={card} title="Exact-term matching: older ATS (Taleo) and recruiters' keyword searches">
+          <p className="text-[11px] font-semibold uppercase text-muted">Keyword search hits</p>
+          <p className="font-dialog text-xl">
+            {literal.found}/{literal.total}
+          </p>
+        </div>
+      </div>
+      {!icims.qualified && <p className="text-xs text-bad">{icims.reason}</p>}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <p className="mb-1 text-xs font-semibold text-good">FIT</p>
+          <ul className="list-disc space-y-0.5 pl-5 text-xs">{workday.fit.map((f) => <li key={f}>{f}</li>)}</ul>
+        </div>
+        <div>
+          <p className="mb-1 text-xs font-semibold text-bad">GAP</p>
+          <ul className="list-disc space-y-0.5 pl-5 text-xs">{workday.gaps.map((f) => <li key={f}>{f}</li>)}</ul>
+        </div>
+      </div>
+
+      <Scorecard ats={ats} />
+
+      {ats.knockouts.length > 0 && (
+        <div>
+          <p className="mb-1 text-xs font-semibold text-muted">KNOCK-OUT CHECKS (screening questions you&apos;ll likely get)</p>
+          <ul className="space-y-1 text-xs">
+            {ats.knockouts.map((k) => (
+              <li key={k.requirement}>
+                <span className={`font-mono uppercase ${k.status === "met" ? "text-good" : k.status === "risk" ? "text-bad" : "text-warn"}`}>
+                  {k.status === "met" ? "✔ met" : k.status === "risk" ? "✘ risk" : "? ask"}
+                </span>{" "}
+                <strong>{k.requirement}</strong> <span className="text-muted">{k.note}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <p className={`text-xs ${ats.searchability.titleInCv ? "text-good" : "text-warn"}`}>Recruiter search: {ats.searchability.note}</p>
+
+      <details>
+        <summary className="cursor-pointer text-xs font-semibold text-muted">
+          EVERY REQUIREMENT ({ats.requirements.length}) — what the ATS matched, and where
+        </summary>
+        <table className="mt-2 w-full text-xs">
+          <thead>
+            <tr className="text-left text-muted">
+              <th className="py-1">Requirement</th>
+              <th>Need</th>
+              <th>Match</th>
+              <th>Evidence</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[...ats.requirements]
+              .sort((a, b) => (a.importance === b.importance ? b.credit - a.credit : a.importance === "must" ? -1 : 1))
+              .map((r, i) => (
+                <tr key={i} className="border-t border-line align-top">
+                  <td className="py-1 pr-2">
+                    {r.text}
+                    {r.literal && <span className="ml-1 font-mono text-[10px] text-good" title="Exact term found in the CV text">“{r.literal}”</span>}
+                  </td>
+                  <td className="pr-2">{r.importance === "must" ? "must" : "nice"}</td>
+                  <td className="pr-2">
+                    <span className={`rounded px-1.5 py-0.5 text-[10px] uppercase ${MATCH_STYLE[r.match]}`}>{r.match}</span>
+                  </td>
+                  <td className="text-muted">
+                    {r.evidence[0] ? (
+                      <>
+                        “{r.evidence[0].quote}” <em>({WHERE_LABEL[r.evidence[0].where]})</em>
+                      </>
+                    ) : (
+                      r.note || "—"
+                    )}
+                  </td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      </details>
+
+      <div>
+        <p className="mb-1 text-xs font-semibold text-muted">Matched</p>
+        <Chips items={ats.matchedKeywords} tone="good" />
+      </div>
+      {(ats.weakKeywords?.length ?? 0) > 0 && (
+        <div>
+          <p className="mb-1 text-xs font-semibold text-muted">Shown weakly (on the CV, but not convincingly)</p>
+          <Chips items={ats.weakKeywords!} tone="warn" />
+        </div>
+      )}
+      <div>
+        <p className="mb-1 text-xs font-semibold text-muted">Missing</p>
+        <Chips items={ats.missingKeywords} tone="bad" />
+      </div>
+      {[...ats.sectionIssues, ...ats.formatIssues].length > 0 && (
+        <div>
+          <p className="mb-1 text-xs font-semibold text-muted">PARSING & FORMAT</p>
+          <ul className="list-disc pl-5 text-xs text-muted">
+            {[...ats.sectionIssues, ...ats.formatIssues].map((i) => <li key={i}>{i}</li>)}
+          </ul>
+        </div>
+      )}
+      <p className="text-[11px] text-muted">
+        A simulation built from how these platforms are publicly documented to work (parse → knock-outs → keyword and semantic matching). Real
+        employers configure them differently, so treat grades as a guide, not a guarantee.
+      </p>
+    </div>
+  );
+}
+
+function Chips({ items, tone }: { items: string[]; tone: "good" | "bad" | "warn" }) {
   return (
     <div className="flex flex-wrap gap-1">
       {items.map((k) => (
         <span
           key={k}
-          className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${tone === "good" ? "border-good/40 text-good" : "border-bad/40 text-bad"}`}
+          className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${tone === "good" ? "border-good/40 text-good" : tone === "warn" ? "border-warn/50 text-warn" : "border-bad/40 text-bad"}`}
         >
           {k}
         </span>
@@ -188,22 +345,8 @@ export function ReportPanel({
       )}
 
       {atsBefore && (
-        <Box title={`Rachel · ATS scorecard${atsAfter ? " (final)" : ""}`} open={!edit}>
-          <p>{(atsAfter ?? atsBefore).summary}</p>
-          <Scorecard ats={atsAfter ?? atsBefore} />
-          <div>
-            <p className="mb-1 text-xs font-semibold text-muted">Matched</p>
-            <Chips items={(atsAfter ?? atsBefore).matchedKeywords} tone="good" />
-          </div>
-          <div>
-            <p className="mb-1 text-xs font-semibold text-muted">Missing</p>
-            <Chips items={(atsAfter ?? atsBefore).missingKeywords} tone="bad" />
-          </div>
-          {[...(atsAfter ?? atsBefore).sectionIssues, ...(atsAfter ?? atsBefore).formatIssues].length > 0 && (
-            <ul className="list-disc pl-5 text-xs text-muted">
-              {[...(atsAfter ?? atsBefore).sectionIssues, ...(atsAfter ?? atsBefore).formatIssues].map((i) => <li key={i}>{i}</li>)}
-            </ul>
-          )}
+        <Box title={`Rachel · ATS simulation${atsAfter ? " (final version)" : ""}`} open>
+          <AtsDetails ats={atsAfter ?? atsBefore} />
         </Box>
       )}
 

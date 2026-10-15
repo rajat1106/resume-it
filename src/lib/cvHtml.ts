@@ -23,9 +23,8 @@ function item(s: string) {
 
 const FONTS =
   '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>' +
-  '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">' +
-  // Computer Modern, the LaTeX look for the Jake's Resume format
-  '<link href="https://cdn.jsdelivr.net/npm/computer-modern@0.1.2/cmu-serif.min.css" rel="stylesheet">';
+  '<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">';
+// Note: no Computer Modern web font. Its glyphs don't map back to letters in PDFs, which ATS parsers read as junk.
 
 const BASE = `
 @page { size: A4; margin: 0; }
@@ -78,7 +77,7 @@ const STYLES: Record<CvFormat, string> = {
 .cv .items li { list-style: none; margin-left: -1.15em; }
 `,
   jake: `
-.cv { padding: 13mm 14mm; font-family: 'Computer Modern Serif', 'CMU Serif', 'Latin Modern Roman', 'Times New Roman', serif; font-size: 10.5pt; line-height: 1.3; }
+.cv { padding: 13mm 14mm; font-family: 'Source Serif 4', 'Times New Roman', serif; font-size: 10.5pt; line-height: 1.3; }
 .cv header { text-align: center; }
 .cv h1 { font-size: 25pt; font-weight: 700; font-variant: small-caps; letter-spacing: 0.01em; }
 .cv .headline { font-size: 10.5pt; }

@@ -36,7 +36,7 @@ npm run dev
 | Buddy | Job | Prompt |
 |---|---|---|
 | Scanner | raw CV → structured JSON, verbatim | `prompts/parser.md` |
-| Rachel | ATS screener and weighted scorecard | `prompts/scout.md` |
+| Rachel | ATS analyst: maps every job requirement to evidence; code scores it like a real ATS | `prompts/scout.md`, `src/lib/ats/` |
 | Mike | editor: first pass, revisions, and folding in your answers | `prompts/quill.md`, `quill-revise.md`, `quill-answers.md` |
 | Jessica | improvement reviewer | `prompts/sprout.md` |
 | Louis | fact-checker / scrutinizer (he has a monocle) | `prompts/squint.md` |
@@ -44,6 +44,14 @@ npm run dev
 | Harvey | motivation letter, plain human voice, facts only | `prompts/harvey.md` |
 
 Prompts are re-read on every call in dev, so you can tune them without restarting.
+
+What each buddy knows (from the prompts):
+- **Scanner** repairs interleaved two-column PDF text and maps Jake-style LaTeX macros by meaning, verbatim.
+- **Mike** works must-haves first, puts the posting's exact terms in context in your most recent role, writes the headline as the target title (only if true), uses X-Y-Z bullets when numbers exist, adds acronym + long form once, standard headings, one date style, no keyword stuffing.
+- **Jessica** sorts every weak requirement into "undersold", "needs your input" or "genuine gap" and handles knock-out risks honestly.
+- **Louis** flags inventions, inflated ownership ("owned" vs "maintained"), keyword stuffing, date conflicts, gaps, interview landmines and AI-sounding filler.
+- **Donna** screens like a 2026 recruiter: six-second skim, must-haves in recent roles, knock-outs, trajectory, red flags.
+- **Harvey** leans on proofs that hit must-haves and can acknowledge a genuine gap in one honest sentence.
 
 ## A tour
 
@@ -74,6 +82,25 @@ Drawn with three.js as flat 2D (orthographic camera, nearest-neighbour textures)
 - **Best**: Opus for writing and fact-checking, Sonnet at high effort elsewhere.
 
 The Claude Code engine runs the official `claude` CLI headless (`claude -p`, no tools, no saved session) on your own login, so runs count against your plan's usage limits.
+
+### Rachel's ATS simulation
+
+![ATS simulation](docs/screenshots/ats.png)
+
+Rachel simulates the pipeline that enterprise ATS actually run in 2026, rather than giving a single gut-feel number. Workday (about 40% of the Fortune 500) grades candidates A–D with Fit/Gap notes via HiredScore; SAP SuccessFactors is next; Greenhouse sorts applicants into match tiers; iCIMS bins anyone failing a mandatory requirement before its AI ranking runs. All of them parse first, then apply knock-outs, then match.
+
+1. **Parse check on your actual file** (`src/lib/ats/fileCheck.ts`): two-column PDFs (read from text positions), scanned/image PDFs, unmappable icon glyphs, contact details in page headers/footers, and Word tables, text boxes and multi-column sections. You see these the moment you upload.
+2. **Requisition + evidence** (Rachel, `prompts/scout.md`): every requirement in the posting, split into must-have vs nice-to-have and categorised (skill, tool, certification, years, education, language, location, work authorization…), each mapped to verbatim evidence in your CV, tagged by where it appears (current role, past role, skills list…).
+3. **Deterministic scoring in code** (`src/lib/ats/score.ts`), so the same CV gets the same score:
+   - must-haves 35%, nice-to-haves 10%, exact keyword match 15%, experience 15%, job title 10%, parse & format 15%;
+   - recency: a skill shown in your current role counts more than one only in a skills list;
+   - literal matching with a curated skills vocabulary (`src/lib/ats/skills.ts`): synonyms count both ways (K8s ⇄ Kubernetes), narrower tools count for broader skills but never the reverse (Jenkins ⇒ CI/CD; "CI/CD" is not evidence of Jenkins), and a different tool never counts (Kafka is not Spark);
+   - years of experience computed from your own dates, overlaps merged, internships excluded (`src/lib/ats/experience.ts`);
+   - knock-outs (years, degree, certification, language, location, work authorization) cap the score, as they would screen you out before ranking;
+   - re-scores use the exact same requisition as the first scan, so before/after is a fair comparison.
+4. **Platform-style views**: Workday-style grade with Fit/Gap, Greenhouse-style tier, iCIMS-style qualified/unqualified, recruiter keyword-search hits, and whether a recruiter searching by the job title would find you.
+
+It's a simulation built from how these platforms are publicly documented to work; real employers configure them differently, so treat it as a guide, not a guarantee.
 
 ### Report: scores, changes, and questions for you
 

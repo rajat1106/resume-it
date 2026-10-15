@@ -45,6 +45,9 @@ export function BriefPanel({
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [provider, setProvider] = useState<Provider | null>(null);
   const [upload, setUpload] = useState<{ busy: boolean; msg?: string; err?: boolean }>({ busy: false });
+  // Layout diagnostics for the uploaded file; only valid while the text is still what was uploaded.
+  const [fileDiag, setFileDiag] = useState<{ text: string; diag: NonNullable<Brief["fileDiagnostics"]> } | null>(null);
+  const diagnostics = fileDiag && fileDiag.text === cvText ? fileDiag.diag : null;
 
   // Apply a CV pulled from the archive (state-during-render; no effect needed).
   const [appliedNonce, setAppliedNonce] = useState<number | null>(null);
@@ -133,6 +136,7 @@ export function BriefPanel({
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
       setCvText(body.text);
+      setFileDiag(body.diagnostics ? { text: body.text, diag: body.diagnostics } : null);
       setUpload({ busy: false, msg: `Loaded ${f.name} (${body.text.length.toLocaleString()} chars)` });
     } catch (e) {
       setUpload({ busy: false, msg: (e as Error).message, err: true });
@@ -141,7 +145,7 @@ export function BriefPanel({
 
   const ready = jd.trim() && cvText.trim();
   const submit = (mode: Brief["mode"]) =>
-    onRun({ role, company, companyProfile, jd, cvText, loops, mode, provider: provider ?? undefined, prefs });
+    onRun({ role, company, companyProfile, jd, cvText, loops, mode, provider: provider ?? undefined, prefs, fileDiagnostics: diagnostics });
 
   return (
     <section className="flex flex-col gap-4">
@@ -216,6 +220,22 @@ export function BriefPanel({
         <textarea id="cv" className={`${field} h-48 font-mono text-xs`} value={cvText} onChange={(e) => setCvText(e.target.value)} placeholder="Paste your CV text, or upload a file" />
         {upload.msg && (
           <p className={`mt-1 text-xs ${upload.err ? "text-bad" : "text-muted"}`}>{upload.msg}</p>
+        )}
+        {diagnostics && (
+          <div className="mt-2 rounded border-2 border-[#1d1a2f] bg-white/70 p-2 text-xs">
+            <p className="font-semibold">
+              Parser check on your {diagnostics.kind.toUpperCase()}:{" "}
+              {diagnostics.issues.length ? `${diagnostics.issues.length} thing${diagnostics.issues.length > 1 ? "s" : ""} ATS parsers may trip on` : "no layout problems found ✔"}
+            </p>
+            <ul className="mt-1 space-y-1">
+              {diagnostics.issues.map((i) => (
+                <li key={i.issue}>
+                  <span className={`font-mono uppercase ${i.severity === "high" ? "text-bad" : i.severity === "medium" ? "text-warn" : "text-muted"}`}>{i.severity}</span> {i.issue}{" "}
+                  <span className="text-muted">Fix: {i.fix}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </div>
 

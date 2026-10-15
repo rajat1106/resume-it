@@ -32,32 +32,73 @@ export type Section = z.infer<typeof SectionSchema>;
 
 // ---------- Agent outputs ----------
 
+// Rachel (LLM) maps every job requirement to evidence in the CV; code then scores it
+// deterministically (src/lib/ats/score.ts), the way an ATS pipeline would.
+export const REQ_CATEGORIES = [
+  "hard_skill",
+  "tool",
+  "soft_skill",
+  "certification",
+  "education",
+  "experience_years",
+  "domain",
+  "language",
+  "location",
+  "work_authorization",
+  "responsibility",
+] as const;
+export const EVIDENCE_WHERE = ["summary", "current_role", "past_role", "projects", "skills", "education", "other"] as const;
+
+export const RequirementSchema = z.object({
+  text: z.string().describe("The requirement in a few words, as the JD states it"),
+  category: z.enum(REQ_CATEGORIES),
+  importance: z.enum(["must", "preferred"]),
+  keywords: z.array(z.string()).describe("Exact JD wording first, then standard equivalents a recruiter would search for"),
+  yearsRequired: z.number().nullable().describe("Only for experience_years requirements; otherwise null"),
+  evidence: z.array(z.object({ quote: z.string().describe("Verbatim from the CV"), where: z.enum(EVIDENCE_WHERE) })),
+  match: z.enum(["exact", "equivalent", "related", "none"]),
+  note: z.string(),
+});
+export type Requirement = z.infer<typeof RequirementSchema>;
+
 export const ScoutSchema = z.object({
-  score: z.number().describe("Overall ATS match 0-100"),
-  breakdown: z
-    .array(
-      z.object({
-        category: z.enum([
-          "Keyword match",
-          "Skills coverage",
-          "Experience relevance",
-          "Seniority fit",
-          "Company fit",
-          "Format & parseability",
-        ]),
-        score: z.number().describe("0-100"),
-        weight: z.number().describe("Weight in percent; all weights sum to 100"),
-        note: z.string(),
-      }),
-    )
-    .describe("One row per category, in the order listed in the enum"),
-  matchedKeywords: z.array(z.string()),
-  missingKeywords: z.array(z.string()),
-  sectionIssues: z.array(z.string()),
-  formatIssues: z.array(z.string()),
+  jobTitle: z.string(),
+  seniority: z.enum(["intern", "junior", "mid", "senior", "lead", "principal", "manager", "director", "executive", "unspecified"]),
+  requirements: z.array(RequirementSchema),
+  titleMatch: z.object({ cvTitles: z.array(z.string()), verdict: z.enum(["same", "close", "different"]), note: z.string() }),
+  companyFit: z.object({ score: z.number().describe("0-100"), note: z.string() }),
+  fit: z.array(z.string()).describe("Workday-style Fit statements: why this candidate matches"),
+  gaps: z.array(z.string()).describe("Workday-style Gap statements: what is missing or unclear"),
   summary: z.string(),
 });
-export type ScoutResult = z.infer<typeof ScoutSchema>;
+export type RequirementMap = z.infer<typeof ScoutSchema>;
+
+export type KnockoutCheck = { requirement: string; status: "met" | "risk" | "unknown"; note: string };
+export type ScoredRequirement = Requirement & { literal: string | null; credit: number };
+
+/** The computed ATS report (what the UI shows as Rachel's result). */
+export type ScoutResult = {
+  score: number;
+  breakdown: { category: string; score: number; weight: number; note: string }[];
+  matchedKeywords: string[];
+  missingKeywords: string[];
+  /** On the CV, but only weakly (e.g. listed without use, or "basic"). */
+  weakKeywords?: string[];
+  sectionIssues: string[];
+  formatIssues: string[];
+  summary: string;
+  jobTitle: string;
+  requirements: ScoredRequirement[];
+  knockouts: KnockoutCheck[];
+  experience: { years: number; required: number | null; internships: number };
+  platforms: {
+    workday: { grade: "A" | "B" | "C" | "D"; fit: string[]; gaps: string[] };
+    greenhouse: { tier: "Strong" | "Good" | "Partial" | "Limited" };
+    icims: { qualified: boolean; reason: string };
+    literal: { score: number; found: number; total: number };
+  };
+  searchability: { titleInCv: boolean; note: string };
+};
 
 export const ChangeSchema = z.object({
   section: z.string(),
@@ -131,6 +172,15 @@ export const BriefSchema = z.object({
   loops: z.union([z.literal(1), z.literal(2)]).default(1),
   mode: z.enum(["tailor", "score"]).default("tailor"),
   provider: z.enum(PROVIDERS).optional(),
+  /** Layout problems found in the uploaded file (columns, tables, text boxes…). */
+  fileDiagnostics: z
+    .object({
+      kind: z.enum(["pdf", "docx", "tex", "text"]),
+      pages: z.number().optional(),
+      issues: z.array(z.object({ severity: z.enum(["high", "medium", "low"]), issue: z.string(), fix: z.string() })),
+    })
+    .nullable()
+    .optional(),
   /** Per-buddy model + effort (Claude Code / Claude API engines). */
   prefs: AgentPrefsSchema.optional(),
 });

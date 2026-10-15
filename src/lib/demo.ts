@@ -1,5 +1,6 @@
 // A scripted crew run on the fictional example, for "Watch a demo". No AI calls.
-import type { LetterResult, CrewEvent, QuillResult, Report, Resume, ScoutResult, SproutResult, SquintResult, PipResult } from "./schema";
+import { computeAts } from "./ats/score";
+import type { RequirementMap, LetterResult, CrewEvent, QuillResult, Report, Resume, ScoutResult, SproutResult, SquintResult, PipResult } from "./schema";
 import { SEED } from "./seed";
 
 const original: Resume = {
@@ -21,6 +22,18 @@ const original: Resume = {
             "Worked on moving our batch jobs from cron scripts to Airflow, about 60 DAGs in total",
             "Built Kafka consumers in Python to ingest courier GPS events into our S3 data lake",
             "Helped set up dbt for the analytics team and wrote a lot of the core models in Snowflake",
+            "Mentored two junior engineers",
+          ],
+        },
+        {
+          title: "Junior Data Engineer",
+          org: "Brightledger Finance (fictional)",
+          meta: "Jul 2018 – Feb 2021",
+          location: "Manchester",
+          bullets: [
+            "Maintained Python ETL scripts that loaded bank transaction files into Postgres",
+            "Reduced nightly load time from 5 hours to 1.5 hours by rewriting the slowest scripts",
+            "Set up basic data validation checks that caught bad files before loading",
           ],
         },
       ],
@@ -45,36 +58,62 @@ const edited: Resume = {
             "Migrated ~60 batch jobs from cron scripts to Airflow DAGs",
             "Built Python Kafka consumers streaming courier GPS events into an S3 data lake",
             "Set up dbt for the analytics team and wrote core Snowflake models",
+            "Mentored two junior engineers",
+          ],
+        },
+        {
+          ...original.sections[0].entries[1],
+          bullets: [
+            "Cut the nightly load from 5 hours to 1.5 hours by rewriting the slowest Python ETL scripts into Postgres",
+            "Built data quality checks that caught bad bank-transaction files before loading",
           ],
         },
       ],
     },
-    { title: "Skills", entries: [], items: ["Data: Python, SQL, Kafka, Airflow, dbt, Snowflake, Postgres", "Cloud & infra: AWS (S3, Lambda), Docker, Terraform (basic), Git"] },
+    { title: "Skills", entries: [], items: ["Data: Python, SQL, Kafka, Airflow, dbt, Snowflake, Postgres, data quality checks", "Cloud & infra: AWS (S3, Lambda), Docker, Terraform (basic), Git"] },
   ],
 };
 
-const atsBefore: ScoutResult = {
-  score: 61,
-  breakdown: [
-    { category: "Keyword match", score: 58, weight: 30, note: "Kafka, Airflow, dbt, Snowflake present; Spark and Great Expectations missing." },
-    { category: "Skills coverage", score: 65, weight: 20, note: "Core stack covered; Terraform only basic." },
-    { category: "Experience relevance", score: 70, weight: 20, note: "Streaming + warehouse work is directly relevant." },
-    { category: "Seniority fit", score: 55, weight: 10, note: "Mentoring shown, but little design leadership." },
-    { category: "Company fit", score: 60, weight: 10, note: "Delivery/logistics domain is a plus." },
-    { category: "Format & parseability", score: 50, weight: 10, note: "Vague verbs; skills in one long line." },
+type Req = RequirementMap["requirements"][number];
+const R = (
+  text: string,
+  category: Req["category"],
+  importance: Req["importance"],
+  keywords: string[],
+  match: Req["match"],
+  evidence: Req["evidence"] = [],
+  note = "",
+  yearsRequired: number | null = null,
+): Req => ({ text, category, importance, keywords, yearsRequired, evidence, match, note });
+
+const demoMap = (edited: boolean): RequirementMap => ({
+  jobTitle: "Senior Data Engineer",
+  seniority: "senior",
+  requirements: [
+    R("5+ years in data engineering", "experience_years", "must", ["data engineering"], "exact", [{ quote: "Data Engineer — Parcelwise", where: "current_role" }], "", 5),
+    R("Strong Python", "hard_skill", "must", ["Python"], "exact", [{ quote: "Built Kafka consumers in Python", where: "current_role" }]),
+    R("Strong SQL", "hard_skill", "must", ["SQL"], "exact", [{ quote: "Wrote SQL reports for the finance team", where: "past_role" }]),
+    R("Production streaming (Kafka)", "tool", "must", ["Kafka", "streaming"], "exact", [{ quote: "Kafka consumers … courier GPS events", where: "current_role" }]),
+    R("dbt + cloud data warehouse", "tool", "must", ["dbt", "Snowflake"], "exact", [{ quote: "set up dbt … core models in Snowflake", where: "current_role" }]),
+    R("Terraform and AWS", "tool", "must", ["Terraform", "AWS"], "related", [{ quote: "Terraform (basic)", where: "skills" }], "Terraform listed as basic only."),
+    R("Airflow orchestration", "tool", "must", ["Airflow"], "exact", [{ quote: "moving our batch jobs … to Airflow, about 60 DAGs", where: "current_role" }]),
+    R("Spark", "tool", "must", ["Spark"], "none", [], "Not on the CV."),
+    R("Data quality monitoring & lineage", "responsibility", "must", ["data quality", "lineage"], edited ? "equivalent" : "related", [{ quote: edited ? "Built data quality checks that caught bad … files" : "basic data validation checks", where: "past_role" }], "Lineage not shown."),
+    R("Lead projects across teams / mentor", "soft_skill", "must", ["mentoring", "cross-functional collaboration"], "equivalent", [{ quote: "Mentored two junior engineers", where: "current_role" }]),
+    R("Clear written communication", "soft_skill", "must", ["communication"], edited ? "equivalent" : "related", edited ? [{ quote: "Data engineer with 6 years building streaming and batch pipelines…", where: "summary" }] : [], "Shown through concise writing rather than stated."),
+    R("Logistics / marketplace domain", "domain", "preferred", ["logistics"], edited ? "exact" : "equivalent", [{ quote: "delivery tracking dashboards", where: "current_role" }]),
+    R("Great Expectations or similar", "tool", "preferred", ["Great Expectations"], "none"),
+    R("Kubernetes", "tool", "preferred", ["Kubernetes"], "none"),
   ],
-  matchedKeywords: ["Python", "SQL", "Kafka", "Airflow", "dbt", "Snowflake", "AWS"],
-  missingKeywords: ["Spark", "Great Expectations", "Kubernetes", "data quality", "lineage", "design reviews"],
-  sectionIssues: ["Summary doesn't target the role"],
-  formatIssues: ["Skills listed as one long line"],
-  summary: "Solid stack overlap, but bullets undersell ownership and the JD's data-quality focus is invisible.",
-};
-const atsAfter: ScoutResult = {
-  ...atsBefore,
-  score: 74,
-  missingKeywords: ["Spark", "Great Expectations", "Kubernetes"],
-  summary: "Clearer ownership and grouped skills; remaining gaps are skills the CV doesn't show.",
-};
+  titleMatch: { cvTitles: ["Data Engineer", "Junior Data Engineer"], verdict: "close", note: "Data Engineer vs Senior Data Engineer." },
+  companyFit: { score: 75, note: "Delivery-tracking data maps to freight-tech." },
+  fit: ["Six years of hands-on pipeline work with the JD's core stack: Kafka, Airflow, dbt, Snowflake.", "Delivery and logistics data is directly relevant to a freight marketplace."],
+  gaps: ["No Spark or Kubernetes.", "Data quality and lineage only hinted at (basic validation checks).", "Terraform listed as basic; senior-level ownership is implied rather than shown."],
+  summary: edited
+    ? "Clearer ownership, the JD's wording and grouped skills; remaining gaps are skills the CV doesn't show."
+    : "Strong stack overlap, but the bullets undersell ownership and the JD's data-quality focus is barely visible.",
+});
+
 const changes = original.sections[0].entries[0].bullets.map((b, i) => ({
   section: "Experience",
   before: b,
@@ -114,6 +153,7 @@ const final: QuillResult = {
             ...edited.sections[0].entries[0],
             bullets: ["Maintain the pipelines feeding delivery-tracking dashboards; on the data-platform on-call rota", ...edited.sections[0].entries[0].bullets.slice(1)],
           },
+          edited.sections[0].entries[1],
         ],
       },
       edited.sections[1],
@@ -123,6 +163,9 @@ const final: QuillResult = {
   questions: ["Roughly how many GPS events per day do the Kafka consumers handle?", "How big was the team you mentored in, and did you lead any design reviews?"],
 };
 
+const atsBefore: ScoutResult = computeAts(demoMap(false), original);
+const atsAfter: ScoutResult = computeAts(demoMap(true), final.resume);
+
 const report: Report = { original, atsBefore, edit, review, factcheck, recruiter, revisions: [final], atsAfter, final: final.resume, usage: [] };
 
 /** [delay ms before the event, event] */
@@ -130,7 +173,7 @@ export const DEMO_SCRIPT: [number, CrewEvent][] = [
   [400, { type: "step", step: "parse", status: "working", agent: "parser", message: "Unfolding your CV into tidy sections…" }],
   [5000, { type: "step", step: "parse", status: "done", agent: "parser", message: "2 sections · 1 entry", data: original }],
   [200, { type: "step", step: "ats", status: "working", agent: "scout", message: "Reading your CV the way Workday would…" }],
-  [9000, { type: "step", step: "ats", status: "done", agent: "scout", message: "61/100 · 6 keywords missing", data: atsBefore }],
+  [9000, { type: "step", step: "ats", status: "done", agent: "scout", message: `${atsBefore.score}/100 · ${atsBefore.missingKeywords.length} keywords missing`, data: atsBefore }],
   [200, { type: "step", step: "edit", status: "working", agent: "quill", message: "Sharpening bullets to match the JD's language…" }],
   [9000, { type: "step", step: "edit", status: "done", agent: "quill", message: "5 changes", data: edit }],
   [200, { type: "step", step: "review", status: "working", agent: "sprout", message: "Looking for gaps against the JD…" }],
@@ -142,7 +185,7 @@ export const DEMO_SCRIPT: [number, CrewEvent][] = [
   [300, { type: "step", step: "revise", status: "working", agent: "quill", message: "Folding in everyone's feedback…", loop: 1 }],
   [11000, { type: "step", step: "revise", status: "done", agent: "quill", message: "1 change · 2 questions for you", loop: 1, data: final }],
   [200, { type: "step", step: "rescore", status: "working", agent: "scout", message: "Re-scoring the final version…", loop: 1 }],
-  [7000, { type: "step", step: "rescore", status: "done", agent: "scout", message: "61 → 74 · 3 still missing", loop: 1, data: atsAfter }],
+  [7000, { type: "step", step: "rescore", status: "done", agent: "scout", message: `${atsBefore.score} → ${atsAfter.score} · ${atsAfter.missingKeywords.length} still missing`, loop: 1, data: atsAfter }],
   [300, { type: "complete", report }],
 ];
 

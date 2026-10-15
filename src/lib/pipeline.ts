@@ -1,5 +1,7 @@
 import "server-only";
 import { callAgent, describeError } from "./llm";
+import { computeAts, pinRequisition, requisitionOf, type Requisition } from "./ats/score";
+import { inspectTex } from "./ats/fileCheck";
 import { resumeToPlainText } from "./render";
 import {
   PipSchema,
@@ -11,6 +13,7 @@ import {
   LetterSchema,
   type Brief,
   type LetterResult,
+  type RequirementMap,
   type CrewEvent,
   type QuillResult,
   type Report,
@@ -35,6 +38,50 @@ const json = (v: unknown) => JSON.stringify(v, null, 2);
 
 function scoutLine(s: ScoutResult) {
   return `${Math.round(s.score)}/100 · ${s.missingKeywords.length} keyword${s.missingKeywords.length === 1 ? "" : "s"} missing`;
+}
+
+/**
+ * Rachel's scan. Without a requisition she extracts one from the JD; with one she only
+ * re-maps evidence for that exact list (pinned in code as well, in case the model drifts).
+ */
+async function rachel(
+  brief: Brief,
+  resume: Resume,
+  label: string,
+  requisition: Requisition | null,
+  signal: AbortSignal,
+  onUsage: (u: Usage) => void,
+  previous: RequirementMap | null = null,
+): Promise<{ map: RequirementMap; requisition: Requisition }> {
+  const parts = [briefBlock(brief), tag("cv_as_ats_text", resumeToPlainText(resume))];
+  if (previous)
+    parts.push(
+      tag(
+        "previous_scan",
+        "Your scan of the previous version of this CV. Start from these matches. Upgrade one only if the new CV shows stronger evidence; downgrade only if that evidence was removed or weakened. Otherwise keep the same match, with the new CV's wording as the quote.\n" +
+          json(previous.requirements.map((r) => ({ text: r.text, match: r.match, evidence: r.evidence.map((e) => e.quote) }))),
+      ),
+    );
+  if (requisition)
+    parts.push(
+      tag(
+        "fixed_requisition",
+        `Re-score against exactly these requirements: keep every item's text, category, importance, keywords and yearsRequired unchanged, in this order. Only redo evidence, match and note, plus titleMatch, companyFit, fit, gaps and summary.\n${json(requisition)}`,
+      ),
+    );
+  const raw = await callAgent({
+    agent: "scout",
+    label,
+    prompt: "scout",
+    schema: ScoutSchema,
+    content: parts.join("\n\n"),
+    signal,
+    provider: brief.provider,
+    prefs: brief.prefs,
+    onUsage,
+  });
+  const map = requisition ? pinRequisition(raw, requisition) : raw;
+  return { map, requisition: requisition ?? requisitionOf(map) };
 }
 
 export type LetterOptions = { notes: string; tone: "warm" | "direct" | "formal"; length: "short" | "standard" | "detailed" };
@@ -114,17 +161,13 @@ export async function runAnswers(
   emit({ type: "step", step: "rescore", status: "working", agent: "scout", message: "Re-scoring with your answers in…", loop });
   let atsAfter: ScoutResult;
   try {
-    atsAfter = await callAgent({
-      agent: "scout",
-      label: "Rachel (re-score)",
-      prompt: "scout",
-      schema: ScoutSchema,
-      content: [briefBlock(brief), tag("cv_as_ats_text", resumeToPlainText(rev.resume))].join("\n\n"),
-      signal,
-      provider: brief.provider,
-      prefs: brief.prefs,
-      onUsage,
-    });
+    const first = report.atsBefore;
+    const fixed = first?.requirements ? requisitionOf({ jobTitle: first.jobTitle, seniority: "unspecified", requirements: first.requirements }) : null;
+    const prevMap = first?.requirements
+      ? ({ ...first, seniority: "unspecified", titleMatch: { cvTitles: [], verdict: "close", note: "" }, companyFit: { score: 0, note: "" }, fit: [], gaps: [] } as RequirementMap)
+      : null;
+    const { map } = await rachel(brief, rev.resume, "Rachel (re-score)", fixed, signal, onUsage, prevMap);
+    atsAfter = computeAts(map, rev.resume, null);
   } catch (e) {
     emit({ type: "step", step: "rescore", status: "error", agent: "scout", message: describeError(e), loop });
     throw e;
@@ -196,18 +239,18 @@ export async function runCrew(brief: Brief, emit: Emit, signal: AbortSignal): Pr
     (r) => `${r.sections.length} sections · ${r.sections.reduce((n, s) => n + s.entries.length, 0)} entries`,
   );
 
-  const scout = (resume: Resume, label: string) =>
-    callAgent({
-      agent: "scout",
-      label,
-      prompt: "scout",
-      schema: ScoutSchema,
-      content: [briefBlock(brief), tag("cv_as_ats_text", resumeToPlainText(resume))].join("\n\n"),
-      signal,
-      provider: brief.provider,
-      prefs: brief.prefs,
-      onUsage,
-    });
+  // Pasted LaTeX gets the same layout checks as an uploaded .tex.
+  const fileDiag = brief.fileDiagnostics ?? (/\\documentclass/.test(brief.cvText) ? inspectTex(brief.cvText) : null);
+  // Only the first scan sees your original file; later scans are of the crew's single-column rewrite.
+  // The first scan fixes the requisition; re-scores are measured against exactly the same list.
+  let requisition: Requisition | null = null;
+  let previous: RequirementMap | null = null;
+  const scout = async (resume: Resume, label: string, withFile = true): Promise<ScoutResult> => {
+    const result = await rachel(brief, resume, label, requisition, signal, onUsage, previous);
+    requisition ??= result.requisition;
+    previous = result.map;
+    return computeAts(result.map, resume, withFile ? fileDiag : null);
+  };
 
   const pip = (resume: Resume) =>
     callAgent({
@@ -364,7 +407,7 @@ export async function runCrew(brief: Brief, emit: Emit, signal: AbortSignal): Pr
       "rescore",
       "scout",
       "Re-scoring the final version…",
-      () => scout(current, `Rachel (re-score ${loop})`),
+      () => scout(current, `Rachel (re-score ${loop})`, false),
       (r) => `${Math.round(atsBefore.score)} → ${Math.round(r.score)} · ${r.missingKeywords.length} still missing`,
       loop,
     );
