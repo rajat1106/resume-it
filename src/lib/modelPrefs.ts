@@ -49,7 +49,7 @@ export const PRESETS: Record<"saver" | "balanced" | "best", { label: string; hin
   },
   balanced: {
     label: "Balanced",
-    hint: "Sonnet for judgement, Opus only where wording matters (Mike, Harvey).",
+    hint: "Sonnet for judgement, Opus only where wording matters (editing, letters).",
     prefs: {
       parser: p("haiku", "low"),
       scout: p("sonnet", "medium"),

@@ -210,26 +210,26 @@ function BinderDetail({
 
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" disabled={!dirty} onClick={() => patch({ title, notes, tags })} className={`${btn} bg-[#e8b04a] text-[#1d1a2f]`}>
-          SAVE
+          Save
         </button>
         {entry.report && (
           <button type="button" onClick={() => onOpen(entry)} className={`${btn} bg-white`}>
-            OPEN
+            Open
           </button>
         )}
         <button type="button" onClick={() => onUseForNewRole(entry)} className={`${btn} bg-[#c7e9ff]`}>
-          USE FOR A NEW ROLE
+          Use for a new role
         </button>
         <button
           type="button"
           onClick={async () => onChanged(await fetch(`/api/library/${entry.id}`, { method: "POST" }).then((r) => r.json()))}
           className={`${btn} bg-white`}
         >
-          DUPLICATE
+          Duplicate
         </button>
         {!entry.isMaster && (
           <button type="button" onClick={() => patch({ isMaster: true })} className={`${btn} bg-white`}>
-            ★ SET AS MASTER
+            ★ Set as master
           </button>
         )}
         {confirmDelete ? (
@@ -243,15 +243,15 @@ function BinderDetail({
               }}
               className={`${btn} bg-[#ffe1dc] text-bad`}
             >
-              YES, DELETE
+              Yes, delete
             </button>
             <button type="button" onClick={() => setConfirmDelete(false)} className={`${btn} bg-white`}>
-              KEEP
+              Keep
             </button>
           </span>
         ) : (
           <button type="button" onClick={() => setConfirmDelete(true)} className={`${btn} bg-white text-bad`}>
-            DELETE
+            Delete
           </button>
         )}
       </div>

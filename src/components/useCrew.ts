@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { DEMO_BRIEF, DEMO_LETTER, DEMO_SCRIPT } from "@/lib/demo";
+import { DEMO_BRIEF, DEMO_LETTER, DEMO_SCRIPT, demoApplyAnswers } from "@/lib/demo";
 import type { AgentPrefs } from "@/lib/modelPrefs";
 import type { Brief, CrewEvent, LetterResult, Report, StepId, Usage } from "@/lib/schema";
 import type { LetterState } from "./office/OfficeScene";
@@ -219,17 +219,14 @@ export function useCrew() {
     setRunning(true);
     const given = answers.filter((a) => a.answer.trim());
     const loop = report.revisions.length + 1;
-    const updated: Report = {
-      ...report,
-      answers: [...(report.answers ?? []), ...given],
-      revisions: [...report.revisions, { resume: report.final, changes: [], questions: [] }],
-    };
+    const { updated, changes, atsAfter } = demoApplyAnswers(report, given);
+    const before = report.atsBefore?.score ?? 0;
     play(
       [
         [300, { type: "step", step: "revise", status: "working", agent: "quill", message: "Working your answers into the CV…", loop, source: "you" }],
-        [7000, { type: "step", step: "revise", status: "done", agent: "quill", message: `Demo: a real run would use your ${given.length} answer${given.length === 1 ? "" : "s"}`, loop, data: null }],
+        [7000, { type: "step", step: "revise", status: "done", agent: "quill", message: `${changes.length} change${changes.length === 1 ? "" : "s"} from your answers`, loop, data: updated.revisions.at(-1) }],
         [200, { type: "step", step: "rescore", status: "working", agent: "scout", message: "Re-scoring with your answers in…", loop }],
-        [5000, { type: "step", step: "rescore", status: "done", agent: "scout", message: "Demo re-score", loop, data: null }],
+        [5000, { type: "step", step: "rescore", status: "done", agent: "scout", message: `${before} → ${atsAfter.score} · ${atsAfter.missingKeywords.length} still missing`, loop, data: atsAfter }],
         [300, { type: "complete", report: updated }],
       ],
       ac,

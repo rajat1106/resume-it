@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { M } from "./Mode";
 import type { Report, ScoutResult, Usage } from "@/lib/schema";
 
 const sevColor = { high: "text-bad", medium: "text-warn", low: "text-muted" } as const;
@@ -177,7 +178,7 @@ function AtsDetails({ ats }: { ats: ScoutResult }) {
       </div>
       {[...ats.sectionIssues, ...ats.formatIssues].length > 0 && (
         <div>
-          <p className="mb-1 text-xs font-semibold text-muted">PARSING & FORMAT</p>
+          <p className="mb-1 text-xs font-semibold text-muted">Parsing & format</p>
           <ul className="list-disc pl-5 text-xs text-muted">
             {[...ats.sectionIssues, ...ats.formatIssues].map((i) => <li key={i}>{i}</li>)}
           </ul>
@@ -206,7 +207,7 @@ function Chips({ items, tone }: { items: string[]; tone: "good" | "bad" | "warn"
   );
 }
 
-function Box({ title, children, open = false }: { title: string; children: React.ReactNode; open?: boolean }) {
+function Box({ title, children, open = false }: { title: React.ReactNode; children: React.ReactNode; open?: boolean }) {
   return (
     <details open={open} className="rounded-md border border-line bg-panel p-3">
       <summary className="cursor-pointer font-display text-sm font-semibold">{title}</summary>
@@ -258,7 +259,7 @@ function Questions({
   return (
     <div className="space-y-3">
       <p className="text-xs text-muted">
-        Only you know these. Your answers count as real facts: Mike will work them into the CV and Rachel will re-score it. Leave any blank to
+        Only you know these. Your answers count as real facts: <M fun="Mike will work them into the CV and Rachel will re-score it." pro="They get worked into your CV and the ATS score is re-run." /> Leave any blank to
         skip.
       </p>
       {questions.map((q, i) => (
@@ -281,7 +282,7 @@ function Questions({
           onClick={() => onAnswer(questions.map((q, i) => ({ question: q, answer: answers[i] ?? "" })))}
           className="px-btn bg-[#e8b04a] text-[#1d1a2f]"
         >
-          {running ? "MIKE IS ON IT…" : `SEND ${filled || ""} ANSWER${filled === 1 ? "" : "S"} TO MIKE`}
+          {running ? "Reworking your CV…" : `Send ${filled || ""} answer${filled === 1 ? "" : "s"}`}
         </button>
       )}
     </div>
@@ -345,13 +346,13 @@ export function ReportPanel({
       )}
 
       {atsBefore && (
-        <Box title={`Rachel · ATS simulation${atsAfter ? " (final version)" : ""}`} open>
+        <Box title={<M fun={`Rachel · ATS simulation${atsAfter ? " (final version)" : ""}`} pro={`ATS simulation${atsAfter ? " · final version" : ""}`} />} open>
           <AtsDetails ats={atsAfter ?? atsBefore} />
         </Box>
       )}
 
       {allChanges.length > 0 && (
-        <Box title={`Mike · ${allChanges.length} changes`}>
+        <Box title={<M fun={`Mike · ${allChanges.length} changes`} pro={`${allChanges.length} changes to your CV`} />}>
           {allChanges.map((c, i) => (
             <div key={i} className="border-l-2 border-line pl-3">
               <p className="text-xs font-semibold text-muted">{c.section}</p>
@@ -364,7 +365,7 @@ export function ReportPanel({
       )}
 
       {review && (
-        <Box title={`Jessica · ${review.suggestions.length} suggestions`}>
+        <Box title={<M fun={`Jessica · ${review.suggestions.length} suggestions`} pro={`${review.suggestions.length} suggestions`} />}>
           {(["high", "medium", "low"] as const).map((p) =>
             review.suggestions
               .filter((s) => s.priority === p)
@@ -381,7 +382,7 @@ export function ReportPanel({
       )}
 
       {factcheck && (
-        <Box title={`Louis · ${factcheck.flags.length} flags`}>
+        <Box title={<M fun={`Louis · ${factcheck.flags.length} flags`} pro={`Fact-check · ${factcheck.flags.length} flag${factcheck.flags.length === 1 ? "" : "s"}`} />}>
           <p>{factcheck.verdict}</p>
           {factcheck.flags.map((f, i) => (
             <div key={i}>
@@ -394,7 +395,7 @@ export function ReportPanel({
       )}
 
       {recruiter && (
-        <Box title="Donna · recruiter notes">
+        <Box title={<M fun="Donna · recruiter notes" pro="Recruiter's read" />}>
           <ul className="list-disc pl-5">
             {recruiter.reasons.map((r) => <li key={r}>{r}</li>)}
           </ul>

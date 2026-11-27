@@ -16,16 +16,19 @@ import {
   drawPaper,
   drawPlant,
   drawRoom,
-  type BuddyId,
+  type DeskBuddy,
 } from "./sprites";
 
 /** Everything that can hold the CV: the five buddies, you, and the intake scanner. */
-export type Spot = BuddyId | "parser";
+export type Spot = DeskBuddy | "you" | "parser";
 type Pt = { x: number; y: number };
+
+/** Who lives in the office: the desk buddies and you. */
+export type OfficeId = DeskBuddy | "you";
 
 // ----- Layout (scene pixels, y down; sprite positions are top-left) -----
 
-export const DESKS: Record<Exclude<BuddyId, "you">, Pt> = {
+export const DESKS: Record<DeskBuddy, Pt> = {
   scout: { x: 44, y: 50 },
   quill: { x: 116, y: 50 },
   sprout: { x: 188, y: 50 },
@@ -38,10 +41,10 @@ export const YOU_HOME: Pt = { x: 10, y: 122 };
 export const MACHINE_POS: Pt = { x: 6, y: 46 };
 const CORRIDOR_Y = 84;
 
-const seatOf = (id: Exclude<BuddyId, "you">): Pt => ({ x: DESKS[id].x + 17, y: DESKS[id].y - 9 });
-const sideOf = (id: Exclude<BuddyId, "you">): Pt => ({ x: DESKS[id].x + DESK_W + 2, y: DESKS[id].y - 9 });
+const seatOf = (id: DeskBuddy): Pt => ({ x: DESKS[id].x + 17, y: DESKS[id].y - 9 });
+const sideOf = (id: DeskBuddy): Pt => ({ x: DESKS[id].x + DESK_W + 2, y: DESKS[id].y - 9 });
 
-export function homeOf(id: BuddyId): Pt {
+export function homeOf(id: OfficeId): Pt {
   return id === "you" ? YOU_HOME : seatOf(id);
 }
 
@@ -64,7 +67,7 @@ export function paperRest(spot: Spot): Pt {
 }
 
 /** Simple Manhattan route through the corridor below the top row of desks. */
-function route(from: Pt, fromSeat: Exclude<BuddyId, "you"> | null, to: Pt, toSeat: Exclude<BuddyId, "you"> | null): Pt[] {
+function route(from: Pt, fromSeat: DeskBuddy | null, to: Pt, toSeat: DeskBuddy | null): Pt[] {
   const pts: Pt[] = [];
   let cur = from;
   if (fromSeat) {
@@ -136,7 +139,7 @@ class Walker {
   private blinkUntil = 0;
 
   constructor(
-    public id: BuddyId,
+    public id: OfficeId,
     private frames: { idle0: THREE.Texture; idle1: THREE.Texture; blink: THREE.Texture; walk1: THREE.Texture; walk2: THREE.Texture },
   ) {
     this.sprite = new Sprite2D(BUDDY_W, BUDDY_H, frames.idle0);
@@ -210,7 +213,7 @@ export class Office {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.OrthographicCamera(0, ROOM_W, 0, -ROOM_H, -10, 10);
-  private walkers = new Map<BuddyId, Walker>();
+  private walkers = new Map<OfficeId, Walker>();
   private desks = new Map<string, { sprite: Sprite2D; screens: THREE.Texture[] }>();
   private machine: { sprite: Sprite2D; on: THREE.Texture; off: THREE.Texture };
   private papers = new Map<Spot, Sprite2D>();
@@ -259,7 +262,7 @@ export class Office {
 
     this.paperTex = texture(drawPaper());
 
-    for (const id of ["scout", "quill", "sprout", "squint", "pip", "harvey", "you"] as BuddyId[]) {
+    for (const id of ["scout", "quill", "sprout", "squint", "pip", "harvey", "you"] as OfficeId[]) {
       const frames = {
         idle0: texture(drawBuddy(id, { squash: 0, blink: false, walk: 0 })),
         idle1: texture(drawBuddy(id, { squash: 1, blink: false, walk: 0 })),
@@ -308,7 +311,7 @@ export class Office {
 
   private render() {
     for (const [id, d] of this.desks) {
-      const working = this.walkers.get(id as BuddyId)?.working;
+      const working = this.walkers.get(id as OfficeId)?.working;
       d.sprite.setMap(working ? d.screens[1 + (Math.floor(this.time * 4) % 2)] : d.screens[0]);
     }
     this.machine.sprite.setMap(this.busyMachine && Math.floor(this.time * 4) % 2 ? this.machine.on : this.busyMachine ? this.machine.on : this.machine.off);
@@ -373,9 +376,9 @@ export class Office {
    */
   deliver(from: Spot, to: Spot, keepCopy = false, then?: () => void) {
     if (from === to) return then?.();
-    const courierId: BuddyId = from === "parser" ? (to as BuddyId) : (from as BuddyId);
+    const courierId: OfficeId = from === "parser" ? (to as OfficeId) : (from as OfficeId);
     const courier = this.walkers.get(courierId)!;
-    const fromSeat = courierId === "you" ? null : (courierId as Exclude<BuddyId, "you">);
+    const fromSeat = courierId === "you" ? null : (courierId as DeskBuddy);
     // Start wherever the queue will leave the courier (its home).
     const home = homeOf(courierId);
     const tasks: Task[] = [];
@@ -399,24 +402,24 @@ export class Office {
   }
 
   /** A buddy walks over to you (e.g. with questions), waits, then goes back. */
-  visitYou(id: BuddyId, onArrive: () => void) {
+  visitYou(id: OfficeId, onArrive: () => void) {
     if (id === "you") return onArrive();
     const w = this.walkers.get(id)!;
-    const seat = id as Exclude<BuddyId, "you">;
+    const seat = id as DeskBuddy;
     const at = dropPoint("you");
     w.tasks.push({ kind: "walk", path: route(homeOf(id), seat, at, null) }, { kind: "call", fn: onArrive });
   }
 
-  sendHome(id: BuddyId) {
+  sendHome(id: OfficeId) {
     if (id === "you") return;
     const w = this.walkers.get(id)!;
-    const seat = id as Exclude<BuddyId, "you">;
+    const seat = id as DeskBuddy;
     w.tasks.push({ kind: "walk", path: route({ ...w.pos }, null, homeOf(id), seat) });
   }
 
   /** Current top-left position of every walker (for HTML overlays that follow them). */
-  positions(): Record<BuddyId, Pt> {
-    const out = {} as Record<BuddyId, Pt>;
+  positions(): Record<OfficeId, Pt> {
+    const out = {} as Record<OfficeId, Pt>;
     for (const [id, w] of this.walkers) out[id] = { x: w.pos.x, y: w.pos.y };
     return out;
   }

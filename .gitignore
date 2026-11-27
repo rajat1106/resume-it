@@ -43,3 +43,9 @@ next-env.d.ts
 
 # local library database
 /data/
+
+# demo video intermediates
+/docs/demo/frames/
+/docs/demo/frames.txt
+/docs/demo/raw.mp4
+/docs/demo/marks.json

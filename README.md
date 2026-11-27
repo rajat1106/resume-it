@@ -42,6 +42,8 @@ npm run dev
 | Louis | fact-checker / scrutinizer (he has a monocle) | `prompts/squint.md` |
 | Donna | HR recruiter: six-second skim + verdict | `prompts/pip.md` |
 | Harvey | motivation letter, plain human voice, facts only | `prompts/harvey.md` |
+| Benjamin | job scout: searches official job feeds with your profile and ranks finds by CV fit | `src/lib/jobs.ts` |
+| Gretchen | application assistant: reads job links, drafts form answers, fills the form for you to submit | `prompts/gretchen.md`, `src/lib/apply.ts` |
 
 Prompts are re-read on every call in dev, so you can tune them without restarting.
 
@@ -123,6 +125,12 @@ An A4 preview with a version picker (Original / first edit / revisions / with yo
 ![Letter](docs/screenshots/letter.png)
 
 Harvey writes the motivation letter from your tailored CV, your answers and your own reasons for wanting the role, in a plain human voice: no "I am thrilled to apply", no "passionate", no padding. The letter is editable, flags any stock AI phrasing it finds, lists placeholders to fill in, and downloads as PDF, Word or text. No tool can honestly promise a letter is undetectable; the thing that makes it read as yours is putting your own reasons in the box.
+
+### Jobs and applying: Benjamin and Gretchen
+
+**JOBS**: tell Benjamin the titles, locations and watchlist companies you want. Each time you open the tab (if his last search is over 12 hours old) he checks official public job feeds: your watchlist companies' Greenhouse, Lever and Ashby boards, Arbeitnow (Europe) and Remotive (remote). He shows new finds ranked by fit (the share of the posting's skills your ★ master CV shows). No LinkedIn/Indeed scraping. Press **TAILOR & APPLY** and the crew starts on that job with your master CV.
+
+**APPLY**: Gretchen (also reachable by pasting any job link into the Brief) gives you the kit (tailored CV + Harvey's letter), drafts paste-ready answers for the form's screening questions (placeholders where only you know, e.g. work authorization or salary), and can open the application in a separate Chrome window and fill in your details, CV and letter. **She never clicks Submit and never gets around CAPTCHAs or bot checks**: you review, complete any check, and submit yourself. Then mark it applied; the **APPLICATIONS** list tracks preparing → applied → interview → offer/rejected.
 
 ### Archive: the back office
 

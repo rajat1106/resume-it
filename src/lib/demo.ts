@@ -208,3 +208,36 @@ Jordan Quillby`,
   factsUsed: ["Kafka consumers into S3", "~60 Airflow DAGs", "dbt + Snowflake models", "on-call rota"],
   placeholders: ["[Hiring Manager's name]"],
 };
+
+/**
+ * Demo stand-in for Mike working your answers in: puts each answer into the bullet it's about,
+ * then re-scores with the same requisition. Real runs do this with the model.
+ */
+export function demoApplyAnswers(report: Report, answers: { question: string; answer: string }[]) {
+  const resume: Resume = JSON.parse(JSON.stringify(report.final));
+  const changes: QuillResult["changes"] = [];
+  const clean = (a: string) => a.trim().replace(/[.!]+$/, "").replace(/^(about|around|roughly)\s+/i, "about ");
+  for (const { question, answer } of answers) {
+    const a = clean(answer);
+    if (!a) continue;
+    const want = /kafka|event|gps/i.test(question) ? /kafka/i : /team|mentor|design/i.test(question) ? /mentor/i : null;
+    if (!want) continue;
+    for (const s of resume.sections)
+      for (const e of s.entries)
+        e.bullets = e.bullets.map((b) => {
+          if (!want.test(b) || changes.some((c) => c.before === b)) return b;
+          const after = want.source === "kafka" ? `${b}, handling ${a.charAt(0).toLowerCase()}${a.slice(1)}` : `${b} (${a})`;
+          changes.push({ section: s.title, before: b, after, why: `Your answer: “${answer.trim()}”` });
+          return after;
+        });
+  }
+  const atsAfter = computeAts(demoMap(true), resume);
+  const updated: Report = {
+    ...report,
+    answers: [...(report.answers ?? []), ...answers],
+    revisions: [...report.revisions, { resume, changes, questions: [] }],
+    atsAfter,
+    final: resume,
+  };
+  return { updated, changes, atsAfter };
+}

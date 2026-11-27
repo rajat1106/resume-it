@@ -1,7 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BriefPanel } from "@/components/BriefPanel";
+import { ApplyPanel, type ApplyTarget } from "@/components/ApplyPanel";
+import { BriefPanel, ENGINE_KEY, type BriefPreset } from "@/components/BriefPanel";
+import { JobsPanel } from "@/components/JobsPanel";
+import type { Job } from "@/lib/jobs";
+import type { Provider } from "@/lib/config";
 import { DialogBox } from "@/components/office/DialogBox";
 import { OfficeScene, type Narration } from "@/components/office/OfficeScene";
 import { CvStudio } from "@/components/CvStudio";
@@ -12,9 +16,13 @@ import { Library } from "@/components/Library";
 import type { LibraryEntry } from "@/lib/library";
 import { BriefSchema } from "@/lib/schema";
 import { ReportPanel, UsageFooter } from "@/components/ReportPanel";
+import { Landing, LandingFooter } from "@/components/Landing";
+import { ModeToggle } from "@/components/Mode";
+import { ProgressTracker } from "@/components/ProgressTracker";
 import { STEPS, useCrew } from "@/components/useCrew";
 
-type Tab = "brief" | "report" | "cv" | "letter" | "archive";
+type Tab = "jobs" | "brief" | "report" | "cv" | "letter" | "apply" | "archive";
+const TAB_LABELS: Record<Tab, string> = { jobs: "Jobs", brief: "Brief", report: "Report", cv: "My CV", letter: "Letter", apply: "Apply", archive: "Archive" };
 
 export default function Home() {
   const crew = useCrew();
@@ -29,7 +37,45 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPrefs(loadPrefs());
   }, []);
-  const [preset, setPreset] = useState<{ cvText: string; label: string; nonce: number } | null>(null);
+  const [preset, setPreset] = useState<BriefPreset | null>(null);
+  // The job Gretchen is applying to (from Benjamin's list or a pasted link).
+  const [applyTarget, setApplyTarget] = useState<ApplyTarget | null>(null);
+  const [pickMsg, setPickMsg] = useState<string | null>(null);
+
+  /** You picked a job: read the posting, load your master CV, and set the crew to work. */
+  const pickJob = async (job: Job) => {
+    setPickMsg(`Reading "${job.title}"…`);
+    const posting = await fetch("/api/posting", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: job.url, track: false }) })
+      .then((r) => r.json())
+      .then((r) => r.posting ?? null)
+      .catch(() => null);
+    const fields = {
+      role: posting?.role || job.title,
+      company: posting?.company || job.company,
+      companyProfile: posting?.companyProfile ?? "",
+      jd: posting?.jd || job.description,
+    };
+    await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: "picked" }) });
+    setApplyTarget({ jobId: job.id, url: job.url, title: fields.role, company: fields.company });
+    const { items } = await fetch("/api/library").then((r) => r.json());
+    const masterId = items.find((i: { isMaster: boolean }) => i.isMaster)?.id;
+    const master = masterId ? await fetch(`/api/library/${masterId}`).then((r) => r.json()) : null;
+    const cvText = master?.sourceText || crew.brief?.cvText || "";
+    setPreset((p) => ({ ...fields, ...(cvText ? { cvText } : {}), label: fields.role, nonce: (p?.nonce ?? 0) + 1 }));
+    if (!cvText) {
+      setPickMsg("Add your CV in the Brief (or set a ★ master CV in the archive), then press RUN THE CREW.");
+      setTab("brief");
+      return;
+    }
+    setPickMsg(null);
+    let provider: Provider | undefined;
+    try {
+      provider = (localStorage.getItem(ENGINE_KEY) as Provider) ?? undefined;
+    } catch {}
+    setEntryId(null);
+    setTab("brief");
+    crew.run({ ...fields, cvText, loops: 1, mode: "tailor", provider, prefs });
+  };
   // The archive entry the current report came from / was saved to, so saving again updates it.
   const [entryId, setEntryId] = useState<string | null>(null);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
@@ -81,12 +127,18 @@ export default function Home() {
   }
 
   return (
-    <main className="mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-5 sm:px-6">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <h1 className="font-pixel text-base text-[#f2d27a] sm:text-xl">RESUME IT</h1>
-        <p className="font-dialog text-base text-[#a9b4d6]">Five buddies tailor your resume. Facts stay yours.</p>
-      </header>
+    <main className="app-main mx-auto flex max-w-[1200px] flex-col gap-4 px-4 py-5 sm:px-6">
+      <Landing onStart={() => setTab("brief")} onDemo={() => crew.demo()} onJobs={() => setTab("jobs")} />
+      <h2 id="app" className="pro-only lp-app-title">Workspace</h2>
 
+      <div className="fun-only space-y-4">
+        <header className="flex flex-wrap items-end justify-between gap-2">
+          <h1 className="font-pixel text-base text-[#f2d27a] sm:text-xl">RESUME IT</h1>
+          <div className="flex items-center gap-3">
+            <p className="font-dialog text-base text-[#a9b4d6]">Seven buddies tailor your resume. Facts stay yours.</p>
+            <ModeToggle />
+          </div>
+        </header>
       <OfficeScene
         steps={crew.steps}
         mode={crew.mode}
@@ -113,12 +165,15 @@ export default function Home() {
           );
         })}
       </ol>
+      </div>
+
+      <ProgressTracker steps={crew.steps} mode={crew.mode} running={crew.running} error={crew.error} report={crew.report} brief={crew.brief} onOpenReport={() => setTab("report")} />
 
       <section className="px-window p-3 sm:p-5">
         <div role="tablist" className="mb-4 flex gap-4 border-b-2 border-[#d3c9ad] pb-1">
-          {(["brief", "report", "cv", "letter", "archive"] as Tab[]).map((t) => (
+          {(["jobs", "brief", "report", "cv", "letter", "apply", "archive"] as Tab[]).map((t) => (
             <button key={t} role="tab" type="button" aria-selected={tab === t} onClick={() => setTab(t)} className="px-tab">
-              {t === "cv" ? "MY CV" : t.toUpperCase()}
+              {TAB_LABELS[t]}
             </button>
           ))}
         </div>
@@ -137,13 +192,26 @@ export default function Home() {
             prefs={prefs}
             onPrefs={setPrefs}
             archiveKey={libKey}
+            onJob={setApplyTarget}
           />
         )}
+        {pickMsg && tab === "brief" && <p className="mt-3 font-dialog text-base">{pickMsg}</p>}
 
-        {crew.report && (tab === "report" || tab === "cv" || tab === "letter") && (
+        {tab === "jobs" && <JobsPanel onPick={pickJob} cvText={crew.brief?.cvText ?? ""} />}
+
+        {tab === "apply" &&
+          (crew.report && applyTarget ? (
+            <ApplyPanel target={applyTarget} brief={crew.brief} report={crew.report} letter={crew.letter} onNeedLetter={() => setTab("letter")} />
+          ) : (
+            <p className="font-dialog text-lg text-muted">
+              {applyTarget ? "The crew is still tailoring your CV for this job." : "Pick a job under Jobs, or paste a job link in the Brief. Once your CV is tailored, apply from here."}
+            </p>
+          ))}
+
+        {crew.report && (tab === "report" || tab === "cv" || tab === "letter" || tab === "apply") && (
           <div className="mb-4 flex flex-wrap items-center gap-3">
             <button type="button" onClick={saveToArchive} disabled={crew.running} className="px-btn bg-[#79c25a] text-[#1d1a2f]">
-              {entryId ? "UPDATE IN ARCHIVE" : "SAVE TO ARCHIVE"}
+              {entryId ? "Update in archive" : "Save to archive"}
             </button>
             {saveMsg && <span className="font-dialog text-base">{saveMsg}</span>}
           </div>
@@ -159,7 +227,7 @@ export default function Home() {
               onEdit={crew.setLetter}
             />
           ) : (
-            <p className="font-dialog text-lg text-muted">Run the crew first; Harvey writes the letter from your tailored CV.</p>
+            <p className="font-dialog text-lg text-muted">Tailor your CV first; the letter is written from it.</p>
           ))}
 
         {tab === "archive" && <Library refreshKey={libKey} onOpen={openEntry} onUseForNewRole={useForNewRole} />}
@@ -181,6 +249,7 @@ export default function Home() {
             <p className="font-dialog text-lg text-muted">Your tailored CV will appear here once the crew finishes.</p>
           ))}
       </section>
+      <LandingFooter onStart={() => setTab("brief")} />
     </main>
   );
 }

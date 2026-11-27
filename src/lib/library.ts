@@ -10,7 +10,7 @@ import { BriefSchema, ResumeSchema, type Report } from "./schema";
 const DB_PATH = process.env.LIBRARY_DB ?? path.join(process.cwd(), "data", "resume-it.db");
 
 const g = globalThis as unknown as { __libraryDb?: Database.Database };
-function db() {
+export function db() {
   if (g.__libraryDb) return g.__libraryDb;
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const d = new Database(DB_PATH);
@@ -33,6 +33,23 @@ function db() {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+    -- Benjamin's job finds + Gretchen's application tracker
+    CREATE TABLE IF NOT EXISTS jobs (
+      id TEXT PRIMARY KEY,
+      source TEXT NOT NULL,
+      title TEXT NOT NULL,
+      company TEXT NOT NULL DEFAULT '',
+      location TEXT NOT NULL DEFAULT '',
+      url TEXT NOT NULL,
+      posted_at TEXT,
+      description TEXT NOT NULL DEFAULT '',
+      fit INTEGER,
+      status TEXT NOT NULL DEFAULT 'new',
+      notes TEXT NOT NULL DEFAULT '',
+      first_seen TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `);
   g.__libraryDb = d;
   return d;

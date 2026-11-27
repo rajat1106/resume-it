@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { Brief, Report, StepId, SquintResult } from "@/lib/schema";
 import type { StepState } from "../useCrew";
-import { DESKS, Office, YOU_HOME, homeOf, type Spot } from "./engine";
-import { DESK_H, DESK_W, ROOM_H, ROOM_W, type BuddyId } from "./sprites";
+import { DESKS, Office, YOU_HOME, homeOf, type OfficeId, type Spot } from "./engine";
+import { DESK_H, DESK_W, ROOM_H, ROOM_W, type DeskBuddy } from "./sprites";
 import { letterThoughts, thoughtsFor } from "./thoughts";
 
 const AGENT_OF: Record<StepId, Spot> = {
@@ -29,7 +29,7 @@ const NAMES: Record<Spot, string> = {
   you: "YOU",
 };
 
-const ROLES: Record<Exclude<BuddyId, "you">, string> = {
+const ROLES: Record<DeskBuddy, string> = {
   scout: "ATS screener",
   quill: "Editor",
   sprout: "Reviewer",
@@ -93,12 +93,12 @@ export function OfficeScene({
     return () => clearInterval(t);
   }, []);
   // Bubbles follow their buddy around the room.
-  const [pos, setPos] = useState<Partial<Record<BuddyId, { x: number; y: number }>>>({});
+  const [pos, setPos] = useState<Partial<Record<OfficeId, { x: number; y: number }>>>({});
   useEffect(() => {
     const t = setInterval(() => officeRef.current && setPos(officeRef.current.positions()), 100);
     return () => clearInterval(t);
   }, []);
-  const [visitorState, setVisitor] = useState<{ id: BuddyId; count: number; report: Report } | null>(null);
+  const [visitorState, setVisitor] = useState<{ id: OfficeId; count: number; report: Report } | null>(null);
   // Only valid for the current report (a new run clears it implicitly).
   const visitor = visitorState && visitorState.report === report ? visitorState : null;
   const factFlags = (steps.factcheck.data as SquintResult | undefined)?.flags ?? [];
@@ -223,7 +223,7 @@ export function OfficeScene({
       </div>
 
       {/* Nameplates + status under each desk */}
-      {(Object.keys(DESKS) as Exclude<BuddyId, "you">[]).map((id) => {
+      {(Object.keys(DESKS) as DeskBuddy[]).map((id) => {
         const d = DESKS[id];
         const mine = (Object.entries(steps) as [StepId, StepState][]).filter(([s]) => AGENT_OF[s] === id);
         const st = mine.map(([, v]) => v);

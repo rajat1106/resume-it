@@ -3,7 +3,9 @@
 
 export const OUTLINE = "#1d1a2f";
 
-export type BuddyId = "scout" | "quill" | "sprout" | "squint" | "pip" | "harvey" | "you";
+export type BuddyId = "scout" | "quill" | "sprout" | "squint" | "pip" | "harvey" | "benjamin" | "gretchen" | "you";
+/** Buddies with a desk in the office (Benjamin and Gretchen appear on their own tabs). */
+export type DeskBuddy = Exclude<BuddyId, "you" | "benjamin" | "gretchen">;
 
 export const BUDDY_COLORS: Record<BuddyId, { body: string; light: string; dark: string; cheek: string }> = {
   scout: { body: "#4fb7b3", light: "#8fe0d6", dark: "#2c7a78", cheek: "#ff9db0" },
@@ -12,6 +14,8 @@ export const BUDDY_COLORS: Record<BuddyId, { body: string; light: string; dark: 
   squint: { body: "#f0a04b", light: "#ffd08f", dark: "#a86224", cheek: "#ff7f8e" },
   pip: { body: "#ef7fae", light: "#ffc0d8", dark: "#a8456f", cheek: "#ff5d86" },
   harvey: { body: "#55607f", light: "#8c97ba", dark: "#2b3248", cheek: "#ff9db0" },
+  benjamin: { body: "#9b8ad9", light: "#c9bdf5", dark: "#5c4e9e", cheek: "#ff9db0" },
+  gretchen: { body: "#e5c35b", light: "#f7e39b", dark: "#9c7f2a", cheek: "#ff8fa3" },
   you: { body: "#f2efe6", light: "#ffffff", dark: "#9a968a", cheek: "#ff9db0" },
 };
 
@@ -194,6 +198,30 @@ export function drawBuddy(id: BuddyId, f: BuddyFrame): HTMLCanvasElement {
       p.set(11, ey + 4, "#d9534f");
       p.set(10, ey + 5, "#d9534f");
       p.set(11, ey + 5, "#b83b38");
+      break;
+    }
+    case "benjamin": {
+      // Big round glasses: the tech guy who finds things
+      for (const gx of [7, 13]) {
+        p.set(gx - 1, ey, OUTLINE);
+        p.set(gx + 1, ey, OUTLINE);
+        p.set(gx - 1, ey + 1, OUTLINE);
+        p.set(gx + 1, ey + 1, OUTLINE);
+        p.set(gx, ey - 1, OUTLINE);
+        p.set(gx, ey + 2, OUTLINE);
+      }
+      p.set(9, ey, OUTLINE);
+      p.set(10, ey, OUTLINE);
+      p.set(11, ey, OUTLINE);
+      break;
+    }
+    case "gretchen": {
+      // Hair bun and a pen behind the ear: the assistant who gets it filed
+      const top = Math.round(cy - ry);
+      p.rect(9, top - 3, 4, 3, "#7a4a2a");
+      p.rect(10, top - 4, 2, 1, "#7a4a2a");
+      p.set(17, ey - 2, "#d9534f");
+      p.set(18, ey - 3, "#d9534f");
       break;
     }
     case "pip": {

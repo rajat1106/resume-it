@@ -166,3 +166,9 @@ export function countTerm(text: string, term: string): number {
   const hay = norm(text);
   return formsOf(term).reduce((n, f) => n + (hay.match(re(f, "gi")) ?? []).length, 0);
 }
+
+/** Every known skill (canonical names) mentioned in a text, via the same matching rules. */
+export function skillsIn(text: string): string[] {
+  const terms = new Set([...Object.keys(SYNONYMS), ...Object.keys(IMPLIES), ...Object.values(IMPLIES).flat()]);
+  return [...terms].filter((t) => containsTerm(text, t));
+}

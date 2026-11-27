@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Provider } from "@/lib/config";
 import type { AgentPrefs } from "@/lib/modelPrefs";
+import type { ApplyTarget } from "./ApplyPanel";
+import { M } from "./Mode";
 import { ModelPicker } from "./ModelPicker";
 import type { Brief } from "@/lib/schema";
 import { SEED } from "@/lib/seed";
@@ -10,6 +12,10 @@ import { SEED } from "@/lib/seed";
 const field =
   "w-full rounded-md border border-line bg-paper/90 px-3 py-2 text-sm text-[#1b2330] outline-none focus:border-accent focus:ring-2 focus:ring-accent/25";
 const label = "mb-1 block text-xs font-semibold uppercase tracking-wide text-muted";
+
+/** Fields pushed into the Brief from the archive or from a job Benjamin/Gretchen found. */
+export type BriefPreset = { label: string; nonce: number; cvText?: string; role?: string; company?: string; companyProfile?: string; jd?: string };
+export const ENGINE_KEY = "resume-it.engine";
 
 type EngineInfo = { id: Provider; label: string; ok: boolean; detail: string; needsLogin?: boolean };
 
@@ -23,18 +29,21 @@ export function BriefPanel({
   prefs,
   onPrefs,
   archiveKey = 0,
+  onJob,
 }: {
   running: boolean;
   onRun: (b: Brief) => void;
   onStop: () => void;
   onDemo: () => void;
   /** A CV pulled from the archive; `nonce` changes each time so the same CV can be re-applied. */
-  preset?: { cvText: string; label: string; nonce: number } | null;
+  preset?: BriefPreset | null;
   onSaved?: () => void;
   prefs: AgentPrefs;
   onPrefs: (p: AgentPrefs) => void;
   /** Bumped when the archive changes, to refresh the "From archive" list. */
   archiveKey?: number;
+  /** A job link was read: the APPLY tab targets it. */
+  onJob?: (t: ApplyTarget) => void;
 }) {
   const [role, setRole] = useState("");
   const [company, setCompany] = useState("");
@@ -53,9 +62,33 @@ export function BriefPanel({
   const [appliedNonce, setAppliedNonce] = useState<number | null>(null);
   if (preset && preset.nonce !== appliedNonce) {
     setAppliedNonce(preset.nonce);
-    setCvText(preset.cvText);
-    setUpload({ busy: false, msg: `Loaded "${preset.label}" from the archive` });
+    if (preset.cvText !== undefined) setCvText(preset.cvText);
+    if (preset.role !== undefined) setRole(preset.role);
+    if (preset.company !== undefined) setCompany(preset.company);
+    if (preset.companyProfile !== undefined) setCompanyProfile(preset.companyProfile);
+    if (preset.jd !== undefined) setJd(preset.jd);
+    setUpload({ busy: false, msg: `Loaded "${preset.label}"` });
   }
+
+  const [jobLink, setJobLink] = useState("");
+  const [linkBusy, setLinkBusy] = useState(false);
+  const readLink = async () => {
+    setLinkBusy(true);
+    try {
+      const r = await fetch("/api/posting", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: jobLink }) }).then((r) => r.json());
+      if (r.error) throw new Error(r.error);
+      setRole(r.posting.role);
+      setCompany(r.posting.company);
+      setCompanyProfile(r.posting.companyProfile);
+      setJd(r.posting.jd);
+      onJob?.({ jobId: r.job.id, url: r.posting.url, title: r.posting.role, company: r.posting.company });
+      setUpload({ busy: false, msg: `Read "${r.posting.role}" at ${r.posting.company}.` });
+    } catch (e) {
+      setUpload({ busy: false, msg: (e as Error).message, err: true });
+    } finally {
+      setLinkBusy(false);
+    }
+  };
 
   const [archive, setArchive] = useState<{ id: string; title: string; isMaster: boolean; updatedAt: string }[] | null>(null);
   const loadArchiveList = useCallback(async () => {
@@ -110,7 +143,14 @@ export function BriefPanel({
       .then((r) => r.json())
       .then((b: { default: Provider; providers: EngineInfo[] }) => {
         setEngines(b.providers);
-        setProvider((p) => p ?? b.default);
+        setProvider((p) => {
+          if (p) return p;
+          let saved: string | null = null;
+          try {
+            saved = localStorage.getItem(ENGINE_KEY);
+          } catch {}
+          return b.providers.some((e) => e.id === saved) ? (saved as Provider) : b.default;
+        });
       })
       .catch(() => {});
   useEffect(() => {
@@ -156,6 +196,24 @@ export function BriefPanel({
         </button>
       </div>
 
+      <div>
+        <label className={label} htmlFor="joblink">
+          Job link
+        </label>
+        <div className="flex gap-2">
+          <input
+            id="joblink"
+            className={field}
+            value={jobLink}
+            onChange={(e) => setJobLink(e.target.value)}
+            placeholder="https://… (Greenhouse, Lever, Ashby or most careers pages)"
+          />
+          <button type="button" disabled={!/^https?:\/\//.test(jobLink) || linkBusy} onClick={readLink} className="px-btn bg-white !text-[0.55rem] !px-3">
+            {linkBusy ? "Reading…" : "Read"}
+          </button>
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={label} htmlFor="role">Role</label>
@@ -187,7 +245,7 @@ export function BriefPanel({
             className="max-w-48 rounded border border-[#1d1a2f] bg-white px-1.5 py-0.5 text-xs text-[#1d1a2f]"
             aria-label="Pick a CV from the archive"
           >
-            <option value="">📁 From archive…</option>
+            <option value="">From archive…</option>
             {archive === null && <option disabled>Loading…</option>}
             {archive?.length === 0 && <option disabled>Archive is empty</option>}
             {archive?.map((a) => (
@@ -246,7 +304,12 @@ export function BriefPanel({
             id="engine"
             className={field}
             value={provider ?? ""}
-            onChange={(e) => setProvider(e.target.value as Provider)}
+            onChange={(e) => {
+              setProvider(e.target.value as Provider);
+              try {
+                localStorage.setItem(ENGINE_KEY, e.target.value);
+              } catch {}
+            }}
             onFocus={refreshEngines}
           >
             {engines.map((e) => (
@@ -277,7 +340,7 @@ export function BriefPanel({
       <div className="flex flex-wrap gap-2">
         {running ? (
           <button onClick={onStop} type="button" className="px-btn bg-[#ffe1dc] text-bad">
-            STOP
+            Stop
           </button>
         ) : (
           <>
@@ -287,7 +350,7 @@ export function BriefPanel({
               type="button"
               className="px-btn bg-[#e8b04a] text-[#1d1a2f]"
             >
-              RUN THE CREW
+              <M fun="Run the crew" pro="Tailor my CV" />
             </button>
             <button
               disabled={!ready}
@@ -296,7 +359,7 @@ export function BriefPanel({
               className="px-btn bg-white text-[#1d1a2f]"
               title="Score your existing CV against this company and JD, without editing it"
             >
-              SCORE MY CV ONLY
+              Score my CV only
             </button>
             <button
               onClick={onDemo}
@@ -304,7 +367,7 @@ export function BriefPanel({
               className="px-btn bg-[#c7e9ff] text-[#1d1a2f]"
               title="Watch a scripted run on the fictional example (free, no AI calls)"
             >
-              WATCH A DEMO
+              Watch a demo
             </button>
           </>
         )}

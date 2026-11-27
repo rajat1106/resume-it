@@ -11,6 +11,8 @@ import {
   SproutSchema,
   SquintSchema,
   LetterSchema,
+  ScreeningSchema,
+  type ScreeningResult,
   type Brief,
   type LetterResult,
   type RequirementMap,
@@ -112,6 +114,30 @@ export async function writeLetter(
     onUsage: (u) => usage.push(u),
   });
   return { letter, usage };
+}
+
+/** Gretchen drafts answers to the application form's usual screening questions. */
+export async function screeningAnswers(brief: Brief, report: Report, signal: AbortSignal): Promise<{ result: ScreeningResult; usage: Usage[] }> {
+  const usage: Usage[] = [];
+  const knockouts = (report.atsAfter ?? report.atsBefore)?.knockouts ?? [];
+  const result = await callAgent({
+    agent: "gretchen",
+    label: "Gretchen (form answers)",
+    prompt: "gretchen",
+    schema: ScreeningSchema,
+    content: [
+      briefBlock(brief),
+      tag("tailored_cv_json", json(report.final)),
+      tag("candidate_answers", (report.answers ?? []).map((a) => `Q: ${a.question}\nA: ${a.answer}`).join("\n\n")),
+      tag("likely_knockout_questions", knockouts.map((k) => `${k.requirement} (${k.status}): ${k.note}`).join("\n")),
+      tag("motivation_letter", report.letter?.letter ?? ""),
+    ].join("\n\n"),
+    signal,
+    provider: brief.provider,
+    prefs: brief.prefs,
+    onUsage: (u) => usage.push(u),
+  });
+  return { result, usage };
 }
 
 /**

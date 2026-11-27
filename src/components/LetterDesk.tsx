@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { M } from "./Mode";
 import type { LetterResult, Resume } from "@/lib/schema";
 import type { LetterOpts } from "./useCrew";
 
@@ -51,9 +52,11 @@ export function LetterDesk({
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="font-dialog text-xl">Harvey&apos;s desk: your motivation letter</h2>
+        <h2 className="font-dialog text-xl">
+          <M fun="Harvey's desk: your motivation letter" pro="Motivation letter" />
+        </h2>
         <p className="text-sm text-muted">
-          Harvey writes from your tailored CV and your answers, in a plain human voice without the usual AI tells. Nothing is invented. The
+          <M fun="Harvey writes" pro="Written" /> from your tailored CV and your answers, in a plain human voice without the usual AI tells. Nothing is invented. The
           more of your own reasons you give him below, the more it sounds like you, and that matters more than any detector.
         </p>
       </div>
@@ -86,7 +89,7 @@ export function LetterDesk({
           </select>
         </label>
         <button type="button" disabled={working} onClick={() => onWrite({ notes, tone, length })} className="px-btn bg-[#e8b04a] text-[#1d1a2f]">
-          {working ? "HARVEY IS WRITING…" : letter ? "REWRITE" : "ASK HARVEY"}
+          {working ? "Writing…" : letter ? "Rewrite" : "Write letter"}
         </button>
       </div>
 
@@ -135,7 +138,7 @@ export function LetterDesk({
                 setTimeout(() => setCopied(false), 1500);
               }}
             >
-              {copied ? "COPIED" : "COPY"}
+              {copied ? "Copied" : "Copy"}
             </button>
           </div>
           {msg && <p className={`text-xs ${msg.bad ? "text-bad" : "text-good"}`}>{msg.text}</p>}

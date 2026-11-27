@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { M } from "./Mode";
 import {
   EFFORTS,
   MODEL_CHOICES,
@@ -62,7 +63,7 @@ export function ModelPicker({
             className={`px-btn !text-[0.5rem] !px-2 !py-1.5 ${activePreset === k ? "bg-[#e8b04a]" : "bg-white"}`}
             title={PRESETS[k].hint}
           >
-            {PRESETS[k].label.toUpperCase()}
+            {PRESETS[k].label}
           </button>
         ))}
         {!activePreset && <span className="text-xs text-muted">(custom)</span>}
@@ -86,7 +87,9 @@ export function ModelPicker({
           <tbody>
             {PREF_AGENTS.map((a) => (
               <tr key={a}>
-                <td className="py-0.5 pr-2">{PREF_AGENT_LABELS[a]}</td>
+                <td className="py-0.5 pr-2">
+                  <M fun={PREF_AGENT_LABELS[a]} pro={PREF_AGENT_LABELS[a].split(" · ")[1]} />
+                </td>
                 <td className="pr-2">
                   <select
                     value={value[a].model}
@@ -123,7 +126,7 @@ export function ModelPicker({
       {open && (
         <p className="mt-2 text-[11px] text-muted">
           Cost per token relative to Sonnet, from API list prices. Higher effort means more thinking tokens. Low or medium is plenty for
-          parsing and screening; save high effort for Mike and Louis.
+          parsing and screening; save high effort for editing and fact-checking.
         </p>
       )}
     </div>

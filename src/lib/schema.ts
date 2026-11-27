@@ -161,6 +161,17 @@ export const LetterSchema = z.object({
 });
 export type LetterResult = z.infer<typeof LetterSchema>;
 
+export const ScreeningSchema = z.object({
+  answers: z.array(
+    z.object({
+      question: z.string(),
+      answer: z.string().describe("Ready to paste; a [bracketed placeholder] when only the candidate knows"),
+      needsYou: z.boolean(),
+    }),
+  ),
+});
+export type ScreeningResult = z.infer<typeof ScreeningSchema>;
+
 // ---------- Brief / run ----------
 
 export const BriefSchema = z.object({

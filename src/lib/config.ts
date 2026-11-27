@@ -1,6 +1,6 @@
 // Single place to configure providers, models, effort and pricing.
 
-export type AgentId = "parser" | "scout" | "quill" | "sprout" | "squint" | "pip" | "harvey" | "chat";
+export type AgentId = "parser" | "scout" | "quill" | "sprout" | "squint" | "pip" | "harvey" | "gretchen" | "chat";
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 /**
@@ -42,6 +42,7 @@ export const AGENTS: Record<AgentId, { model: string; effort: Effort; maxTokens:
   squint: { model: DEFAULT_MODEL, effort: "high", maxTokens: 16000 },
   pip: { model: DEFAULT_MODEL, effort: "medium", maxTokens: 16000 },
   harvey: { model: EDITOR_MODEL, effort: "high", maxTokens: 16000 },
+  gretchen: { model: DEFAULT_MODEL, effort: "low", maxTokens: 8000 },
   chat: { model: EDITOR_MODEL, effort: "medium", maxTokens: 64000 },
 };
 
@@ -57,6 +58,7 @@ export const CLAUDE_CODE_MODELS: Record<AgentId, string> = {
   squint: process.env.CLAUDE_CODE_MODEL ?? "claude-sonnet-5-5",
   pip: process.env.CLAUDE_CODE_MODEL ?? "claude-sonnet-5-5",
   harvey: process.env.CLAUDE_CODE_EDITOR_MODEL ?? "claude-opus-5-5",
+  gretchen: process.env.CLAUDE_CODE_MODEL ?? "claude-sonnet-5-5",
   chat: process.env.CLAUDE_CODE_EDITOR_MODEL ?? "claude-opus-5-5",
 };
 
