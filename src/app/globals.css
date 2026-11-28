@@ -491,6 +491,11 @@ body {
   font-weight: 600;
   line-height: 1.2;
 }
+/* Tailwind's font-display utility is the pixel face; in pro it's an interface label. */
+[data-mode="pro"] .font-display {
+  font-family: var(--font-plex-sans), system-ui, sans-serif;
+  letter-spacing: 0;
+}
 [data-mode="pro"] .font-pixel {
   font-family: var(--font-plex-sans), system-ui, sans-serif;
   font-weight: 600;
