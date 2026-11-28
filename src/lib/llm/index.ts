@@ -7,6 +7,7 @@ import { MODEL_IDS, PREF_AGENTS, type AgentPrefs, type PrefAgent } from "../mode
 import type { Usage } from "../schema";
 import { completeAnthropic, describeAnthropicError } from "./anthropic";
 import { completeClaudeCode } from "./claudeCode";
+import { completeLocal } from "./local";
 import { completeOllama } from "./ollama";
 import { AgentError, type ProviderImpl, type Turn } from "./types";
 
@@ -15,6 +16,7 @@ export { AgentError };
 const IMPLS: Record<Provider, ProviderImpl> = {
   anthropic: completeAnthropic,
   ollama: completeOllama,
+  local: completeLocal,
   "claude-code": completeClaudeCode,
 };
 

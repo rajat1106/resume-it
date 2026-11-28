@@ -8,12 +8,14 @@ export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
  * - "ollama":      a local open model via Ollama. Free, private, weaker than Claude.
  * - "claude-code": the Claude Code CLI on this machine, using your Claude Pro/Max login.
  * - "anthropic":   the Claude API with ANTHROPIC_API_KEY (pay as you go).
+ * - "local":       any other local model server that speaks the OpenAI API (LM Studio, llama.cpp, Jan, vLLM…).
  */
-export const PROVIDERS = ["ollama", "claude-code", "anthropic"] as const;
+export const PROVIDERS = ["ollama", "local", "claude-code", "anthropic"] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
 export const PROVIDER_LABELS: Record<Provider, string> = {
   ollama: "Local (Ollama)",
+  local: "Other local LLM (LM Studio, llama.cpp, Jan…)",
   "claude-code": "Claude Code (your Pro plan)",
   anthropic: "Claude API (key)",
 };

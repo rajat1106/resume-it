@@ -24,6 +24,7 @@ export function JobsPanel({ onPick, cvText }: { onPick: (job: Job) => void; cvTe
   const [showSettings, setShowSettings] = useState(false);
   const [view, setView] = useState<"finds" | "tracker">("finds");
   const [starter, setStarter] = useState<string[]>([]);
+  const [f, setF] = useState({ role: "", company: "", country: "", language: "" });
 
   const load = useCallback(async () => {
     const d = await fetch("/api/jobs").then((r) => r.json());
@@ -83,7 +84,18 @@ export function JobsPanel({ onPick, cvText }: { onPick: (job: Job) => void; cvTe
     load();
   };
 
-  const finds = (jobs ?? []).filter((j) => j.status === "new" || j.status === "seen");
+  const allFinds = (jobs ?? []).filter((j) => j.status === "new" || j.status === "seen");
+  const has = (v: string, q: string) => v.toLowerCase().includes(q.trim().toLowerCase());
+  const finds = allFinds.filter(
+    (j) =>
+      has(j.title, f.role) &&
+      has(j.company, f.company) &&
+      (!f.country || j.country === f.country) &&
+      (!f.language || (f.language === "english" ? !j.languages?.length : j.languages?.includes(f.language))),
+  );
+  const countries = [...new Set(allFinds.map((j) => j.country ?? "Other"))].sort();
+  const langs = [...new Set(allFinds.flatMap((j) => j.languages ?? []))].sort();
+  const filtering = Object.values(f).some(Boolean);
   const tracked = (jobs ?? []).filter((j) => TRACKED.includes(j.status));
   const btn = "px-btn !text-[0.55rem] !px-2.5 !py-2";
   const field = "mt-1 w-full rounded border-2 border-[#1d1a2f] bg-white px-2 py-1.5 text-sm text-[#1d1a2f]";
@@ -97,8 +109,8 @@ export function JobsPanel({ onPick, cvText }: { onPick: (job: Job) => void; cvTe
             <M fun="Benjamin's job board" pro="Job search" />
           </h2>
           <p className="text-sm text-muted">
-            <M fun="He checks" pro="Checks" /> official job feeds (your watchlist companies on Greenhouse, Lever and Ashby, plus Arbeitnow for Europe and Remotive for remote)
-            and ranks what he finds by how well your CV fits. Pick one and the crew gets to work.
+            <M fun="He checks" pro="Checks" /> official job feeds (watchlist companies on Greenhouse, Lever, Ashby, Recruitee and SmartRecruiters; Arbeitnow for
+            Europe; Remotive, Himalayas and Jobicy for remote; Adzuna if you add a free key) and ranks what <M fun="he finds" pro="it finds" /> by how well your CV fits. Pick one and the crew gets to work.
             {lastSearch && <> Last search: {ago(lastSearch)}.</>}
           </p>
         </div>
@@ -147,7 +159,10 @@ export function JobsPanel({ onPick, cvText }: { onPick: (job: Job) => void; cvTe
               Save & search
             </button>
           </div>
-          <p className="text-xs text-muted sm:col-span-2">Fit % uses your ★ master CV from the archive (or the CV in the Brief).</p>
+          <p className="text-xs text-muted sm:col-span-2">
+            Fit % uses your ★ master CV from the archive (or the CV in the Brief). Leave the watchlist empty when searching the Netherlands and the starter list is
+            used. For far more results, get a free Adzuna key at developer.adzuna.com and put ADZUNA_APP_ID and ADZUNA_APP_KEY in .env.local.
+          </p>
         </div>
       )}
       {msg && <p className="font-dialog text-base">{msg}</p>}
@@ -161,10 +176,51 @@ export function JobsPanel({ onPick, cvText }: { onPick: (job: Job) => void; cvTe
         </button>
       </div>
 
+      {view === "finds" && allFinds.length > 0 && (
+        <div className="jf flex flex-wrap items-end gap-2">
+          <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Role
+            <input className={`${field} normal-case`} value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })} placeholder="e.g. research" />
+          </label>
+          <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Company
+            <input className={`${field} normal-case`} value={f.company} onChange={(e) => setF({ ...f, company: e.target.value })} placeholder="Any" />
+          </label>
+          <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Country
+            <select className={`${field} normal-case`} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })}>
+              <option value="">Any</option>
+              {countries.map((c) => (
+                <option key={c} value={c}>
+                  {c} ({allFinds.filter((j) => j.country === c).length})
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-semibold uppercase tracking-wide text-muted">
+            Language needed
+            <select className={`${field} normal-case`} value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>
+              <option value="">Any</option>
+              <option value="english">English only</option>
+              {langs.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+          </label>
+          {filtering && (
+            <button type="button" className="mb-2 text-xs font-medium text-accent hover:underline" onClick={() => setF({ role: "", company: "", country: "", language: "" })}>
+              Clear ({finds.length} of {allFinds.length})
+            </button>
+          )}
+        </div>
+      )}
       {view === "finds" && (
         <ul className="space-y-2">
           {jobs === null && <li className="text-sm text-muted">Loading…</li>}
-          {jobs && !finds.length && <li className="font-dialog text-lg text-muted">Nothing new yet. Set what to look for under Search settings, then SEARCH NOW.</li>}
+          {jobs && !allFinds.length && <li className="font-dialog text-lg text-muted">Nothing new yet. Set what to look for under Search settings, then SEARCH NOW.</li>}
+          {jobs && allFinds.length > 0 && !finds.length && <li className="font-dialog text-lg text-muted">No finds match these filters.</li>}
           {finds.map((j) => (
             <li key={j.id} className="flex flex-wrap items-center gap-3 rounded border-2 border-[#1d1a2f] bg-white p-3">
               <div
@@ -179,9 +235,10 @@ export function JobsPanel({ onPick, cvText }: { onPick: (job: Job) => void; cvTe
                   {j.status === "new" && <span className="mr-2 rounded bg-[#e8b04a] px-1.5 py-0.5 text-[10px] font-bold">NEW</span>}
                   {j.title}
                 </p>
-                <p className="text-sm text-muted">
+                <p className="line-clamp-2 text-sm text-muted">
                   {j.company} · {j.location || "Location not stated"} · {ago(j.posted_at)} · via {j.source}
                 </p>
+                {j.languages && j.languages.length > 0 && <p className="mt-1 text-xs font-medium text-warn">Needs {j.languages.join(" and ")}</p>}
               </div>
               <div className="flex gap-2">
                 <a href={j.url} target="_blank" rel="noreferrer" className={`${btn} bg-white`}>

@@ -1,12 +1,14 @@
 import "server-only";
 import { z } from "zod";
 import { OLLAMA_CONTEXT, OLLAMA_EDITOR_MODEL, OLLAMA_MODEL, OLLAMA_URL } from "../config";
+import { localLlm } from "../settings";
 import { AgentError, type ProviderImpl } from "./types";
 
 // Some models (or Ollama builds) reject the `format` option; remember and fall back to prompt-only JSON.
 const noFormat = new Set<string>();
 
-const modelFor = (agent: string) => (agent === "quill" || agent === "harvey" || agent === "chat" ? OLLAMA_EDITOR_MODEL : OLLAMA_MODEL);
+// A model picked in the app wins over the .env defaults.
+const modelFor = (agent: string) => localLlm().ollamaModel || (agent === "quill" || agent === "harvey" || agent === "chat" ? OLLAMA_EDITOR_MODEL : OLLAMA_MODEL);
 
 /** Local model via Ollama's /api/chat, streamed as NDJSON, with JSON-schema constrained output. */
 export const completeOllama: ProviderImpl = async (req) => {
@@ -92,6 +94,12 @@ export async function ollamaStatus(): Promise<{ ok: boolean; detail: string; mod
     const res = await fetch(`${OLLAMA_URL}/api/tags`, { signal: AbortSignal.timeout(1500) });
     const body = (await res.json()) as { models?: { name: string }[] };
     const models = (body.models ?? []).map((m) => m.name);
+    const picked = localLlm().ollamaModel;
+    if (picked) {
+      const has = models.some((n) => n === picked || n === `${picked}:latest`);
+      return has ? { ok: true, detail: picked, models } : { ok: false, detail: `Run: ollama pull ${picked}`, models };
+    }
+    if (!models.length) return { ok: false, detail: "No models yet. Run: ollama pull qwen3.5:9b", models };
     const missing = [...new Set([OLLAMA_MODEL, OLLAMA_EDITOR_MODEL])].filter(
       (m) => !models.some((n) => n === m || n === `${m}:latest`),
     );

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Provider } from "@/lib/config";
 import type { AgentPrefs } from "@/lib/modelPrefs";
 import type { ApplyTarget } from "./ApplyPanel";
+import { LocalEngineSetup, type LocalCfg } from "./LocalEngineSetup";
 import { M } from "./Mode";
 import { ModelPicker } from "./ModelPicker";
 import type { Brief } from "@/lib/schema";
@@ -17,7 +18,7 @@ const label = "mb-1 block text-xs font-semibold uppercase tracking-wide text-mut
 export type BriefPreset = { label: string; nonce: number; cvText?: string; role?: string; company?: string; companyProfile?: string; jd?: string };
 export const ENGINE_KEY = "resume-it.engine";
 
-type EngineInfo = { id: Provider; label: string; ok: boolean; detail: string; needsLogin?: boolean };
+type EngineInfo = { id: Provider; label: string; ok: boolean; detail: string; needsLogin?: boolean; models?: string[] };
 
 export function BriefPanel({
   running,
@@ -53,6 +54,7 @@ export function BriefPanel({
   const [loops, setLoops] = useState<1 | 2>(1);
   const [engines, setEngines] = useState<EngineInfo[]>([]);
   const [provider, setProvider] = useState<Provider | null>(null);
+  const [localCfg, setLocalCfg] = useState<LocalCfg | null>(null);
   const [upload, setUpload] = useState<{ busy: boolean; msg?: string; err?: boolean }>({ busy: false });
   // Layout diagnostics for the uploaded file; only valid while the text is still what was uploaded.
   const [fileDiag, setFileDiag] = useState<{ text: string; diag: NonNullable<Brief["fileDiagnostics"]> } | null>(null);
@@ -141,8 +143,9 @@ export function BriefPanel({
   const refreshEngines = () =>
     fetch("/api/providers")
       .then((r) => r.json())
-      .then((b: { default: Provider; providers: EngineInfo[] }) => {
+      .then((b: { default: Provider; providers: EngineInfo[]; local: LocalCfg }) => {
         setEngines(b.providers);
+        setLocalCfg(b.local);
         setProvider((p) => {
           if (p) return p;
           let saved: string | null = null;
@@ -324,6 +327,9 @@ export function BriefPanel({
           <p className={`mt-1 text-xs ${engine.ok ? "text-muted" : "text-warn"}`}>{engine.detail}</p>
         )}
         {engine?.needsLogin && <ClaudeConnect onConnected={refreshEngines} />}
+        {(provider === "ollama" || provider === "local") && localCfg && (
+          <LocalEngineSetup key={provider} engine={provider} models={engine?.models ?? []} cfg={localCfg} onSaved={refreshEngines} />
+        )}
         <ModelPicker value={prefs} onChange={onPrefs} engine={provider} />
       </div>
 

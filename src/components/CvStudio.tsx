@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CV_FORMATS, CV_FORMAT_LABELS, resumeToHtml, type CvFormat } from "@/lib/cvHtml";
 import { isLatex } from "@/lib/exporters/texPatch";
 import type { Brief, Report, Resume } from "@/lib/schema";
+import { openInOverleaf } from "@/lib/texEdits";
+import { LatexEditor } from "./LatexEditor";
 
 type Look = CvFormat | "mine";
 type ExportType = "pdf" | "docx" | "tex" | "md" | "txt" | "mytex" | "mypdf";
@@ -93,6 +95,30 @@ export function CvStudio({ report, brief }: { report: Report; brief: Brief | nul
     }
   };
 
+  // The .tex behind the current version and format: your own source patched, or the chosen template.
+  const getTex = async () => {
+    const style = look === "mine" ? "jake" : look;
+    const res = await fetch("/api/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ resume: v.resume, style, type: look === "mine" ? "mytex" : "tex", sourceTex: sourceTex ?? undefined, original: report.original }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Couldn't build the LaTeX");
+    return res.text();
+  };
+  const [editorTex, setEditorTex] = useState<string | null>(null);
+  const withTex = async (key: string, then: (tex: string) => void) => {
+    setBusy(key);
+    setMsg(null);
+    try {
+      then(await getTex());
+    } catch (e) {
+      setMsg({ text: (e as Error).message, bad: true });
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const btn = "px-btn bg-white text-[#1d1a2f] !text-[0.55rem] !px-2.5 !py-2";
   const looks: Look[] = sourceTex ? ["mine", ...CV_FORMATS] : [...CV_FORMATS];
 
@@ -151,6 +177,15 @@ export function CvStudio({ report, brief }: { report: Report; brief: Brief | nul
           {busy === "txt" ? "…" : "⬇ Text"}
         </button>
       </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="px-btn bg-[#e8b04a] text-[#1d1a2f] !text-[0.55rem] !px-2.5 !py-2" disabled={!!busy} onClick={() => withTex("edit", setEditorTex)}>
+          {busy === "edit" ? "…" : "Edit LaTeX with AI"}
+        </button>
+        <button type="button" className={btn} disabled={!!busy} onClick={() => withTex("overleaf", openInOverleaf)}>
+          {busy === "overleaf" ? "…" : "Open in Overleaf"}
+        </button>
+      </div>
+      {editorTex != null && <LatexEditor initialTex={editorTex} brief={brief} onClose={() => setEditorTex(null)} />}
       {msg && <p className={`text-xs ${msg.bad ? "text-bad" : "text-good"}`}>{msg.text}</p>}
       {look === "mine" && (
         <p className="text-xs text-muted">

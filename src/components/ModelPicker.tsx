@@ -47,7 +47,7 @@ export function ModelPicker({
     (k) => JSON.stringify(PRESETS[k].prefs) === JSON.stringify(value),
   );
 
-  if (engine === "ollama")
+  if (engine === "ollama" || engine === "local")
     return <p className="mt-1 text-xs text-muted">Local engine: every buddy uses your local model, so there are no model or effort choices here.</p>;
 
   const sel = "rounded border border-[#1d1a2f] bg-white px-1.5 py-1 text-xs text-[#1d1a2f]";

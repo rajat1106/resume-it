@@ -2,9 +2,14 @@ import "server-only";
 import { z } from "zod";
 import { containsTerm, skillsIn } from "./ats/skills";
 import { db } from "./library";
+import { getSetting, setSetting } from "./settings";
 
-// Benjamin (job scout) only uses official public job feeds: company boards on Greenhouse,
-// Lever and Ashby, plus Arbeitnow (Europe) and Remotive (remote). No scraping of LinkedIn/Indeed.
+export { getSetting, setSetting };
+import { countryOf, languagesNeeded } from "./jobFacets";
+
+// Benjamin (job scout) only uses official public job feeds: company boards on Greenhouse, Lever,
+// Ashby, Recruitee and SmartRecruiters; Arbeitnow (Europe); Remotive, Himalayas and Jobicy (remote);
+// and Adzuna when you add a free API key. No scraping of LinkedIn/Indeed.
 
 export const SearchProfile = z.object({
   keywords: z.array(z.string()).default([]), // job titles / skills, e.g. "data engineer"
@@ -26,6 +31,10 @@ export type Job = {
   posted_at: string | null;
   description: string;
   fit: number | null;
+  /** Derived when listing: the country the job is in ("Remote" when it isn't tied to one). */
+  country?: string;
+  /** Derived when listing: languages besides English the posting asks for. */
+  languages?: string[];
   status: string;
   notes: string;
   first_seen: string;
@@ -80,11 +89,41 @@ async function ashby(co: string): Promise<Raw[]> {
     description: j.descriptionPlain ?? "",
   }));
 }
-/** A watchlist company can be on any of the three boards: find it once, then remember which. */
+async function recruitee(co: string): Promise<Raw[]> {
+  const d = await get(`https://${co}.recruitee.com/api/offers/`);
+  return d.offers.map((j: { id: number; title: string; location?: string; country?: string; careers_url: string; published_at?: string; description?: string; requirements?: string; company_name?: string }) => ({
+    id: `recruitee:${co}:${j.id}`, source: "recruitee", title: j.title, company: j.company_name || co,
+    location: [j.location, j.country].filter(Boolean).join(", "), url: j.careers_url, posted_at: j.published_at ?? null,
+    description: text(`${j.description ?? ""}\n${j.requirements ?? ""}`),
+  }));
+}
+async function smartrecruiters(co: string, p: SearchProfile): Promise<Raw[]> {
+  const d = await get(`https://api.smartrecruiters.com/v1/companies/${co}/postings?limit=100`);
+  // Any name answers 200 here, so an empty board means "not on SmartRecruiters".
+  if (!d.totalFound) throw new Error("no board");
+  const list: Raw[] = d.content.map((j: { id: string; name: string; releasedDate?: string; company?: { name?: string }; location?: { city?: string; country?: string; remote?: boolean } }) => ({
+    id: `smartrecruiters:${co}:${j.id}`, source: "smartrecruiters", title: j.name, company: j.company?.name ?? co,
+    location: [j.location?.city, COUNTRY_CODES[j.location?.country ?? ""] ?? j.location?.country, j.location?.remote ? "Remote" : ""].filter(Boolean).join(", "),
+    url: `https://jobs.smartrecruiters.com/${co}/${j.id}`, posted_at: j.releasedDate ?? null, description: "",
+  }));
+  const hits = list.filter((j) => relevant(j, p)).slice(0, 25);
+  return Promise.all(
+    hits.map(async (j) => {
+      const full = await get(`https://api.smartrecruiters.com/v1/companies/${co}/postings/${j.id.split(":").pop()}`).catch(() => null);
+      const sections = Object.values(full?.jobAd?.sections ?? {}) as { title?: string; text?: string }[];
+      return { ...j, description: text(sections.map((x) => `${x.title ?? ""}\n${x.text ?? ""}`).join("\n")) };
+    }),
+  );
+}
+const COUNTRY_CODES: Record<string, string> = { nl: "Netherlands", de: "Germany", gb: "United Kingdom", be: "Belgium", fr: "France", es: "Spain", ie: "Ireland", us: "United States" };
+
+/** A watchlist company can be on any of these boards: find it once, then remember which. */
 async function companyBoard(name: string, p: SearchProfile): Promise<Raw[]> {
   const co = slug(name);
   const boards = getSetting<Record<string, string>>("jobs.boards", {});
-  const fetchers: Record<string, () => Promise<Raw[]>> = { greenhouse: () => greenhouse(co, p), lever: () => lever(co), ashby: () => ashby(co) };
+  const fetchers: Record<string, () => Promise<Raw[]>> = {
+    greenhouse: () => greenhouse(co, p), lever: () => lever(co), ashby: () => ashby(co), recruitee: () => recruitee(co), smartrecruiters: () => smartrecruiters(co, p),
+  };
   if (boards[co]) return fetchers[boards[co]]();
   const tries = await Promise.allSettled(Object.values(fetchers).map((f) => f()));
   const found = Object.keys(fetchers).find((_, i) => tries[i].status === "fulfilled");
@@ -97,12 +136,15 @@ export const NL_STARTER_WATCHLIST = [
   "adyen", "mollie", "miro", "elastic", "catawiki", "bird", "databricks", "gitlab", "spotify", "n26", "celonis",
   "contentful", "hellofresh", "getyourguide", "trivago", "wolt", "monzo", "wise", "stripe", "datadog", "snowflake",
   "mongodb", "optiver", "imc", "flowtraders", "lightspeedhq",
+  // Recruitee and SmartRecruiters boards (checked Nov 2026)
+  "bunq", "channable", "fastned", "vandebron", "kpn",
 ];
 
 // ---------- Open aggregators ----------
 
 async function arbeitnow(): Promise<Raw[]> {
-  const pages = await Promise.allSettled([1, 2, 3].map((p) => get(`https://www.arbeitnow.com/api/job-board-api?page=${p}`)));
+  // The feed is newest first and runs 20+ pages deep; 12 pages covers roughly the last few weeks.
+  const pages = await Promise.allSettled(Array.from({ length: 12 }, (_, i) => get(`https://www.arbeitnow.com/api/job-board-api?page=${i + 1}`)));
   return pages.flatMap((p) => (p.status === "fulfilled" ? p.value.data : [])).map(
     (j: { slug: string; title: string; company_name: string; location: string; remote: boolean; url: string; created_at: number; description: string }) => ({
       id: `arbeitnow:${j.slug}`, source: "arbeitnow", title: j.title, company: j.company_name,
@@ -123,7 +165,7 @@ async function himalayas(keyword: string): Promise<Raw[]> {
   const d = await get(`https://himalayas.app/jobs/api/search?q=${encodeURIComponent(keyword)}`);
   return d.jobs.map((j: { guid: string; title: string; companyName: string; locationRestrictions?: string[]; applicationLink: string; pubDate?: number; description?: string; excerpt?: string }) => ({
     id: `himalayas:${j.guid}`, source: "himalayas", title: j.title, company: j.companyName,
-    location: `Remote · ${j.locationRestrictions?.length ? j.locationRestrictions.join(", ") : "Worldwide"}`, url: j.applicationLink,
+    location: `Remote · ${!j.locationRestrictions?.length ? "Worldwide" : j.locationRestrictions.length > 6 ? `${j.locationRestrictions.length} countries` : j.locationRestrictions.join(", ")}`, url: j.applicationLink,
     posted_at: j.pubDate ? new Date(j.pubDate * 1000).toISOString() : null, description: text(j.description ?? j.excerpt ?? ""),
   }));
 }
@@ -132,6 +174,22 @@ async function jobicy(geo: string): Promise<Raw[]> {
   return (d.jobs ?? []).map((j: { id: number; jobTitle: string; companyName: string; jobGeo: string; url: string; pubDate: string; jobDescription: string }) => ({
     id: `jobicy:${j.id}`, source: "jobicy", title: j.jobTitle, company: j.companyName, location: `Remote · ${j.jobGeo}`,
     url: j.url, posted_at: j.pubDate, description: text(j.jobDescription ?? ""),
+  }));
+}
+
+/** Adzuna: keyword + country search over most of the market. Needs a free key (ADZUNA_APP_ID / ADZUNA_APP_KEY). */
+const ADZUNA_COUNTRIES: [RegExp, string][] = [
+  [/netherlands|nederland|amsterdam|rotterdam|utrecht|eindhoven|hague|leiden|delft|groningen/, "nl"], [/germany|berlin|munich|hamburg/, "de"],
+  [/united kingdom|\buk\b|london|manchester/, "gb"], [/belgium|brussels|antwerp/, "be"], [/france|paris/, "fr"], [/spain|madrid|barcelona/, "es"],
+];
+export const adzunaEnabled = () => !!(process.env.ADZUNA_APP_ID && process.env.ADZUNA_APP_KEY);
+async function adzuna(country: string, keyword: string, where: string): Promise<Raw[]> {
+  const q = new URLSearchParams({ app_id: process.env.ADZUNA_APP_ID!, app_key: process.env.ADZUNA_APP_KEY!, what: keyword, results_per_page: "50", "content-type": "application/json" });
+  if (where) q.set("where", where);
+  const d = await get(`https://api.adzuna.com/v1/api/jobs/${country}/search/1?${q}`);
+  return d.results.map((j: { id: string; title: string; company?: { display_name?: string }; location?: { display_name?: string }; redirect_url: string; created?: string; description?: string }) => ({
+    id: `adzuna:${j.id}`, source: "adzuna", title: text(j.title), company: j.company?.display_name ?? "", location: j.location?.display_name ?? "",
+    url: j.redirect_url, posted_at: j.created ?? null, description: text(j.description ?? ""),
   }));
 }
 
@@ -148,9 +206,10 @@ export function fitScore(cvText: string, posting: string): number | null {
 export function relevant(j: Pick<Raw, "title" | "location">, p: SearchProfile): boolean {
   const title = j.title.toLowerCase();
   if (p.exclude.some((x) => x.trim() && title.includes(x.trim().toLowerCase()))) return false;
-  // Every word of a keyword must be in the title ("data engineer" ⇒ "Senior Data Platform Engineer").
+  // Every word of a keyword must start a word in the title ("data engineer" ⇒ "Senior Data Platform Engineer",
+  // "research intern" ⇒ "Researcher (Internship)").
   const words = (k: string) => k.toLowerCase().split(/\s+/).filter(Boolean);
-  const inTitle = (w: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?\\b`).test(title);
+  const inTitle = (w: string) => new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(title);
   if (p.keywords.length && !p.keywords.some((k) => words(k).length && words(k).every(inTitle))) return false;
   if (p.locations.length) {
     const loc = j.location.toLowerCase();
@@ -175,14 +234,6 @@ export function dupKey(company: string, title: string) {
   return `${company.toLowerCase().replace(/[^a-z0-9]+/g, "")}|${core}`;
 }
 
-export function getSetting<T>(key: string, fallback: T): T {
-  const r = db().prepare("SELECT value FROM settings WHERE key = ?").get(key) as { value: string } | undefined;
-  return r ? (JSON.parse(r.value) as T) : fallback;
-}
-export function setSetting(key: string, value: unknown) {
-  db().prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(key, JSON.stringify(value));
-}
-
 function masterCv(): string {
   const r = db().prepare("SELECT source_text FROM cvs WHERE is_master = 1 LIMIT 1").get() as { source_text: string } | undefined;
   return r?.source_text ?? "";
@@ -191,9 +242,14 @@ function masterCv(): string {
 /** Runs Benjamin's search, stores new finds (keeping your statuses on old ones), returns counts per source. */
 export async function runSearch(p: SearchProfile) {
   const geos = [...new Set(p.locations.map((l) => l.trim().toLowerCase()).filter((l) => /netherlands|germany|france|spain|uk|united kingdom|europe|ireland|belgium/.test(l)))];
+  const places = p.locations.join(" ").toLowerCase();
+  // No watchlist yet and searching in the Netherlands: use the starter list rather than nothing.
+  const companies = p.companies.filter((c) => c.trim()).length ? p.companies.filter((c) => c.trim()) : /netherlands|nederland|amsterdam|rotterdam|utrecht|eindhoven|hague|leiden|delft/.test(places) ? NL_STARTER_WATCHLIST : [];
+  const adzunaCountries = [...new Set(ADZUNA_COUNTRIES.filter(([re]) => re.test(places)).map(([, c]) => c))].slice(0, 2);
   const tasks: [string, Promise<Raw[]>][] = [
-    ...p.companies.filter((c) => c.trim()).map((c) => [`watchlist:${c}`, companyBoard(c, p)] as [string, Promise<Raw[]>]),
+    ...companies.map((c) => [`watchlist:${c}`, companyBoard(c, p)] as [string, Promise<Raw[]>]),
     ["arbeitnow", arbeitnow()],
+    ...(adzunaEnabled() ? adzunaCountries.flatMap((c) => p.keywords.slice(0, 3).map((k) => [`adzuna:${c}:${k}`, adzuna(c, k, "")] as [string, Promise<Raw[]>])) : []),
     ...(p.remote
       ? [
           ...p.keywords.slice(0, 3).map((k) => [`remotive:${k}`, remotive(k)] as [string, Promise<Raw[]>]),
@@ -252,6 +308,10 @@ export function listJobs(statuses?: string[]): Job[] {
     const k = dupKey(r.company, r.title);
     const cur = best.get(k);
     if (!cur || RANK[r.status] > RANK[cur.status] || (RANK[r.status] === RANK[cur.status] && (r.fit ?? -1) > (cur.fit ?? -1))) best.set(k, r);
+  }
+  for (const r of best.values()) {
+    r.country = countryOf(r.location);
+    r.languages = languagesNeeded(`${r.title}\n${r.description}`);
   }
   const out = [...best.values()].sort((a, b) => Number(b.status === "new") - Number(a.status === "new") || (b.fit ?? -1) - (a.fit ?? -1));
   return (statuses ? out.filter((r) => statuses.includes(r.status)) : out).slice(0, 300);

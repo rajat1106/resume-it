@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ModeToggle } from "./Mode";
+import { ModeToggle, useMode } from "./Mode";
 
 // Professional mode's front door: what the product does, then straight into the workspace below.
 
@@ -175,11 +177,13 @@ function Carousel() {
   );
 }
 
-export function Landing({ onStart, onDemo, onJobs }: { onStart: () => void; onDemo: () => void; onJobs: () => void }) {
-  const toApp = (then?: () => void) => {
-    then?.();
-    document.getElementById("app")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
+export function Landing() {
+  // Crew mode has no landing page: it opens straight into the office.
+  const mode = useMode();
+  const router = useRouter();
+  useEffect(() => {
+    if (mode === "fun") router.replace("/workspace");
+  }, [mode, router]);
   return (
     <div className="pro-only lp">
       <header className="lp-nav">
@@ -192,16 +196,14 @@ export function Landing({ onStart, onDemo, onJobs }: { onStart: () => void; onDe
         </a>
         <nav aria-label="Site">
           <a href="#features">What you get</a>
-          <button type="button" onClick={() => toApp(onJobs)}>
-            Find jobs
-          </button>
-          <a href="#app">Workspace</a>
+          <Link href="/workspace?tab=jobs">Find jobs</Link>
+          <Link href="/workspace">Workspace</Link>
         </nav>
         <div className="lp-nav-end">
           <ModeToggle />
-          <button type="button" className="lp-cta lp-cta-sm" onClick={() => toApp(onStart)}>
+          <Link href="/workspace?tab=brief" className="lp-cta lp-cta-sm">
             Start tailoring
-          </button>
+          </Link>
         </div>
       </header>
 
@@ -213,12 +215,12 @@ export function Landing({ onStart, onDemo, onJobs }: { onStart: () => void; onDe
             and writes the cover letter. Then it helps you apply.
           </p>
           <div className="lp-hero-actions">
-            <button type="button" className="lp-cta" onClick={() => toApp(onStart)}>
+            <Link href="/workspace?tab=brief" className="lp-cta">
               Tailor my CV
-            </button>
-            <button type="button" className="lp-ghost" onClick={() => toApp(onDemo)}>
+            </Link>
+            <Link href="/workspace?demo=1" className="lp-ghost">
               Watch a 60-second demo
-            </button>
+            </Link>
           </div>
           <p className="lp-fine">Runs on your machine. Free with a local model, or use your Claude plan.</p>
         </div>
@@ -293,21 +295,14 @@ const STEPS: [string, string][] = [
 ];
 
 /** Closing call to action and footer, shown under the workspace. */
-export function LandingFooter({ onStart }: { onStart: () => void }) {
+export function LandingFooter() {
   return (
     <footer className="pro-only lp-footer">
       <div className="lp-close">
         <h2>Your next application, tailored in minutes.</h2>
-        <button
-          type="button"
-          className="lp-cta"
-          onClick={() => {
-            onStart();
-            document.getElementById("app")?.scrollIntoView({ behavior: "smooth", block: "start" });
-          }}
-        >
+        <Link href="/workspace?tab=brief" className="lp-cta">
           Tailor my CV
-        </button>
+        </Link>
       </div>
       <div className="lp-foot">
         <span>Resume it</span>
